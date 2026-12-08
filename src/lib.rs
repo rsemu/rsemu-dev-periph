@@ -7,6 +7,139 @@
 //! compiled for every member, so its `register` lives here, always compiled,
 //! with one `#[cfg]` arm per component.
 
+#![cfg_attr(not(feature = "std"), no_std)]
+#![cfg_attr(docsrs, feature(doc_cfg))]
+
+extern crate alloc;
+
+// Path-preserving imports (rsemu docs/split/design.md §1.1). The code here
+// moved out of the rsemu monolith and still names `crate::core::…`,
+// `crate::dev::…` and so on; these resolve those paths to the crates that
+// hold them now. Transitional: the paths can be rewritten to the direct form
+// at leisure.
+#[allow(unused_imports)]
+use rsemu_bus as bus;
+#[allow(unused_imports)]
+use rsemu_core as core;
+#[allow(unused_imports)]
+use rsemu_core::host;
+#[allow(unused_imports)]
+use rsemu_core::machine;
+#[allow(unused_imports)]
+pub(crate) mod dev {
+    pub(crate) use crate as periph;
+    #[cfg(feature = "dev-adp5587")]
+    pub(crate) use crate::adp5587;
+    #[cfg(feature = "dev-ak77xx")]
+    pub(crate) use crate::ak77xx;
+    #[cfg(feature = "dev-axp192")]
+    pub(crate) use crate::axp192;
+    #[cfg(feature = "dev-bq2560x")]
+    pub(crate) use crate::bq2560x;
+    #[cfg(feature = "dev-bu21023")]
+    pub(crate) use crate::bu21023;
+    #[cfg(feature = "dev-camera")]
+    pub(crate) use crate::camera;
+    #[cfg(feature = "dev-cst3xx")]
+    pub(crate) use crate::cst3xx;
+    #[cfg(feature = "dev-ft6x06")]
+    pub(crate) use crate::ft6x06;
+    #[cfg(feature = "dev-gm65")]
+    pub(crate) use crate::gm65;
+    #[cfg(feature = "dev-gt911")]
+    pub(crate) use crate::gt911;
+    #[cfg(feature = "dev-i2c-bridge")]
+    pub(crate) use crate::i2c_bridge;
+    #[cfg(feature = "dev-i2c-regfile")]
+    pub(crate) use crate::i2c_regfile;
+    #[cfg(feature = "dev-keypad-matrix")]
+    pub(crate) use crate::keypad;
+    #[cfg(feature = "dev-pca9420")]
+    pub(crate) use crate::pca9420;
+    #[cfg(feature = "dev-rx8581")]
+    pub(crate) use crate::rx8581;
+    #[cfg(feature = "dev-sgm7220")]
+    pub(crate) use crate::sgm7220;
+    #[cfg(feature = "dev-stc3115")]
+    pub(crate) use crate::stc3115;
+    #[cfg(feature = "dev-thd89")]
+    pub(crate) use crate::thd89;
+    pub(crate) use rsemu_core::dev::*;
+    pub(crate) use rsemu_core::dt::fdt;
+}
+
+#[cfg(feature = "dev-adp5587")]
+#[cfg_attr(docsrs, doc(cfg(feature = "dev-adp5587")))]
+pub mod adp5587;
+
+#[cfg(feature = "dev-ak77xx")]
+#[cfg_attr(docsrs, doc(cfg(feature = "dev-ak77xx")))]
+pub mod ak77xx;
+
+#[cfg(feature = "dev-axp192")]
+#[cfg_attr(docsrs, doc(cfg(feature = "dev-axp192")))]
+pub mod axp192;
+
+#[cfg(feature = "dev-bq2560x")]
+#[cfg_attr(docsrs, doc(cfg(feature = "dev-bq2560x")))]
+pub mod bq2560x;
+
+#[cfg(feature = "dev-bu21023")]
+#[cfg_attr(docsrs, doc(cfg(feature = "dev-bu21023")))]
+pub mod bu21023;
+
+#[cfg(feature = "dev-cst3xx")]
+#[cfg_attr(docsrs, doc(cfg(feature = "dev-cst3xx")))]
+pub mod cst3xx;
+
+#[cfg(feature = "dev-ft6x06")]
+#[cfg_attr(docsrs, doc(cfg(feature = "dev-ft6x06")))]
+pub mod ft6x06;
+
+#[cfg(feature = "dev-gt911")]
+#[cfg_attr(docsrs, doc(cfg(feature = "dev-gt911")))]
+pub mod gt911;
+
+#[cfg(feature = "dev-pca9420")]
+#[cfg_attr(docsrs, doc(cfg(feature = "dev-pca9420")))]
+pub mod pca9420;
+
+#[cfg(feature = "dev-rx8581")]
+#[cfg_attr(docsrs, doc(cfg(feature = "dev-rx8581")))]
+pub mod rx8581;
+
+#[cfg(feature = "dev-sgm7220")]
+#[cfg_attr(docsrs, doc(cfg(feature = "dev-sgm7220")))]
+pub mod sgm7220;
+
+#[cfg(feature = "dev-stc3115")]
+#[cfg_attr(docsrs, doc(cfg(feature = "dev-stc3115")))]
+pub mod stc3115;
+
+#[cfg(feature = "dev-thd89")]
+#[cfg_attr(docsrs, doc(cfg(feature = "dev-thd89")))]
+pub mod thd89;
+
+#[cfg(feature = "dev-camera")]
+#[cfg_attr(docsrs, doc(cfg(feature = "dev-camera")))]
+pub mod camera;
+
+#[cfg(feature = "dev-keypad-matrix")]
+#[cfg_attr(docsrs, doc(cfg(feature = "dev-keypad-matrix")))]
+pub mod keypad;
+
+#[cfg(feature = "dev-gm65")]
+#[cfg_attr(docsrs, doc(cfg(feature = "dev-gm65")))]
+pub mod gm65;
+
+#[cfg(feature = "dev-i2c-regfile")]
+#[cfg_attr(docsrs, doc(cfg(feature = "dev-i2c-regfile")))]
+pub mod i2c_regfile;
+
+#[cfg(feature = "dev-i2c-bridge")]
+#[cfg_attr(docsrs, doc(cfg(feature = "dev-i2c-bridge")))]
+pub mod i2c_bridge;
+
 #[cfg(any(
     feature = "dev-bu21023",
     feature = "dev-ft6x06",

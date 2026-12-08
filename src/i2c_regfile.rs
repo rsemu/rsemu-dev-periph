@@ -21,11 +21,11 @@
 //! UM10204 for the bus side, through [`crate::bus::i2c`]; the register
 //! pointer convention is the one every part this stands in for documents.
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::bus::i2c::{Ack, Address, Direction, I2cBus, I2cSlave, buses};
 use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind};
@@ -125,7 +125,7 @@ pub struct RegFile {
 }
 
 /// Parse `"0x60, 0x48"` into seven-bit addresses.
-fn parse_addresses(text: &str) -> core::result::Result<Vec<u8>, String> {
+fn parse_addresses(text: &str) -> ::core::result::Result<Vec<u8>, String> {
     let mut out = Vec::new();
     for item in text.split(',').map(str::trim).filter(|t| !t.is_empty()) {
         let v = if let Some(hex) = item.strip_prefix("0x").or_else(|| item.strip_prefix("0X")) {

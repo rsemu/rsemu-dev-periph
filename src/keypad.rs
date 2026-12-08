@@ -108,13 +108,13 @@
 //! — is [`core::wire`](crate::core::wire)'s, which cites ST RM0090 §8.3.10 for
 //! the pad side of it. No emulator source was consulted (`ROADMAP.md` §1).
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use alloc::vec;
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
 use crate::core::error::{Error, Result};
@@ -881,7 +881,7 @@ pub mod keys {
     ///
     /// # Errors
     ///
-    /// [`crate::Error::Config`] if another kind of host object already holds
+    /// [`crate::core::Error::Config`] if another kind of host object already holds
     /// that name.
     pub fn open(hosts: &HostObjects, name: &str) -> Result<Arc<Keys>> {
         hosts.open(KIND, name, Keys::new)
@@ -974,7 +974,7 @@ pub mod keys {
     /// `None` means something that is not a [`Keys`] is filed under `keypad` —
     /// two modules claiming one kind name, which the seal reports rather than
     /// guesses at.
-    fn make_sink(object: &Arc<dyn core::any::Any + Send + Sync>) -> Option<Arc<dyn InputSink>> {
+    fn make_sink(object: &Arc<dyn ::core::any::Any + Send + Sync>) -> Option<Arc<dyn InputSink>> {
         Some(sink(&Arc::clone(object).downcast::<Keys>().ok()?))
     }
 }

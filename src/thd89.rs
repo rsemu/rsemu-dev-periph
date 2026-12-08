@@ -49,11 +49,11 @@
 //! No OneKey source was read: the firmware is GPL-licensed, and it was run
 //! as a published binary only (`CLAUDE.md`, provenance).
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::bus::i2c::wires::{SlaveWires, SlaveWiresState, pin as line};
 use crate::bus::i2c::{Ack, Address, Direction, I2cBus, I2cSlave, buses};
@@ -175,7 +175,7 @@ impl I2cSlave for Element {
     fn stop(&self) {
         let mut s = self.state.lock();
         if s.writing && !s.rx.is_empty() {
-            let rx = core::mem::take(&mut s.rx);
+            let rx = ::core::mem::take(&mut s.rx);
             s.tx = self.answer(&rx);
             s.at = 0;
         }

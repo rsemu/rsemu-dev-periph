@@ -100,11 +100,11 @@
 //! `82h`/`83h` and `B0h`–`B8h`. No driver of any licence and no emulator
 //! source was consulted (`ROADMAP.md` §1).
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::bus::i2c::{Ack, Address, Direction, I2cBus, I2cSlave, buses};
 use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind};
@@ -881,7 +881,7 @@ pub mod pek {
     ///
     /// # Errors
     ///
-    /// [`crate::Error::Config`] if another kind of host object already holds
+    /// [`crate::core::Error::Config`] if another kind of host object already holds
     /// that name.
     pub fn open(hosts: &HostObjects, name: &str) -> Result<Arc<Pmic>> {
         hosts.open(KIND, name, Pmic::new)
@@ -933,7 +933,7 @@ pub mod pek {
         }))
     }
 
-    fn make_sink(object: &Arc<dyn core::any::Any + Send + Sync>) -> Option<Arc<dyn InputSink>> {
+    fn make_sink(object: &Arc<dyn ::core::any::Any + Send + Sync>) -> Option<Arc<dyn InputSink>> {
         Some(sink(&Arc::clone(object).downcast::<Pmic>().ok()?))
     }
 }

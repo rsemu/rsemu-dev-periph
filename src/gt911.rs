@@ -109,10 +109,10 @@
 //! I²C addresses, the interrupt mechanism (§8.2). No driver of any licence and
 //! no emulator source was consulted (`ROADMAP.md` §1).
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::string::{String, ToString};
 use alloc::sync::Arc;
-use core::fmt;
 
 use crate::bus::i2c::wires::{SlaveWires, SlaveWiresState, pin as line};
 use crate::bus::i2c::{Ack, Address, Direction, I2cBus, I2cSlave, buses};
@@ -748,7 +748,7 @@ pub mod touch {
     ///
     /// # Errors
     ///
-    /// [`crate::Error::Config`] if another kind of host object holds the name.
+    /// [`crate::core::Error::Config`] if another kind of host object holds the name.
     pub fn open(hosts: &HostObjects, name: &str) -> Result<Arc<Panel>> {
         hosts.open(KIND, name, Panel::new)
     }
@@ -817,7 +817,7 @@ pub mod touch {
         }))
     }
 
-    fn make_sink(object: &Arc<dyn core::any::Any + Send + Sync>) -> Option<Arc<dyn InputSink>> {
+    fn make_sink(object: &Arc<dyn ::core::any::Any + Send + Sync>) -> Option<Arc<dyn InputSink>> {
         Some(sink(&Arc::clone(object).downcast::<Panel>().ok()?))
     }
 }

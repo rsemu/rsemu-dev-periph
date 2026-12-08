@@ -66,10 +66,10 @@
 //! No emulator source and no operating-system driver of any licence was
 //! consulted. Each model's file names its sources.
 
+use ::core::fmt;
 use alloc::sync::Arc;
 use alloc::vec;
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::core::error::{Error, Result};
 

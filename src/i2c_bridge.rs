@@ -119,10 +119,10 @@
 //! the bridge is rsemu's seam between its two link models, not a part. No
 //! emulator source of any licence was consulted (`ROADMAP.md` §1).
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::sync::Arc;
-use core::fmt;
 
 use crate::bus::i2c::wires::{SlaveWires, SlaveWiresState, pin as line};
 use crate::bus::i2c::{Ack, Address, BRIDGE_RANK, Direction, I2cBus, I2cSlave, Transaction, buses};

@@ -1,0 +1,281 @@
+[package]
+name          = "rsemu-dev-periph"
+version       = "0.1.0"
+edition       = "2024"
+# The floor rsemu holds to (its Cargo.toml says why); CI builds on it.
+rust-version  = "1.91"
+authors       = ["Karpeles Lab Inc."]
+license       = "MIT"
+description   = "Small board peripherals for the rsemu emulator: PMICs, touch controllers, RTCs, cameras, keypads"
+repository    = "https://github.com/rsemu/rsemu-dev-periph"
+homepage      = "https://github.com/rsemu/rsemu"
+readme        = "README.md"
+keywords      = ["emulator", "emulation", "no_std"]
+categories    = ["emulators", "no-std"]
+# What ships is what a dependent compiles: `src/` and the files it
+# `include_str!`s. Tests, docs, scripts and CI stay in the repository, and so
+# do the in-tree unit-test files, which only `cfg(test)` declares.
+exclude = [
+    "/.github",
+    "/docs",
+    "/scripts",
+    "/tests",
+    "/fuzz",
+    "/benches",
+    "/CLAUDE.md",
+    "/release-plz.toml",
+    "/CHANGELOG.md",
+    "/src/**/tests.rs",
+    "/src/**/tests/",
+    "/src/**/tests_*.rs",
+    "/src/**/*tests.rs",
+    "/src/**/conformance.rs",
+    "/machines/tests",
+]
+
+[dependencies]
+rsemu-core = { version = "0.1", default-features = false }
+rsemu-bus = { version = "0.1", default-features = false }
+oxideav-png = { version = "0.1.12", default-features = false, optional = true }
+
+[features]
+# `std` is a default feature, as in rsemu: `--no-default-features` is the
+# `no_std` build. A dependent names exactly the components it wants; every
+# component feature has the same name as in rsemu, and a name that belongs to
+# another rsemu crate is forwarded to it (docs/split/design.md §3).
+default = ["std"]
+
+# Load a still PNG as a camera picture (`camera::Image::from_png`), so a test
+# or a front end can put a rendered QR code in front of a `camera.sensor`.
+# Adds `oxideav-png`, the permitted decoder, and needs `std`.
+camera-png = ["dev-camera", "std", "dep:oxideav-png", "rsemu-bus/bus-i2c"]
+
+# An Analog Devices ADP5587 keypad decoder and I/O expander on I2C
+# (src/dev/adp5587.rs, `adi.adp5587`): an 8x10 key matrix fed by a named host
+# key port through record/replay, scanned every 25 ms in virtual time with the
+# part's two-sample debounce, a ten-deep press/release event FIFO with its
+# overflow modes, INT_STAT and the active-low INT pin, the keypad lock, and the
+# eighteen row/column pins as GPIO wires (outputs, pull-ups, GPI interrupts and
+# GPI events). Lets a keypad driver that drains KEY_EVENT on INT see real keys.
+# `no_std + alloc`, no dependencies beyond the I2C bus.
+dev-adp5587 = ["rsemu-bus/bus-i2c"]
+
+# An AKM AK77xx-family audio DSP's I2C command set (src/dev/ak77xx.rs,
+# `akm.ak77xx`): control registers, coefficient and program RAM downloads and
+# the CRC the host checks them with. The navi's echo canceller. No signal
+# processing. `no_std + alloc`, no dependencies beyond the I2C bus.
+dev-ak77xx = ["rsemu-bus/bus-i2c"]
+
+# An X-Powers AXP192 or AXP173 power-management IC on I2C (src/dev/axp192.rs,
+# `xpowers.axp192`, `variant` picks the part): the register file with the data
+# sheets' reset values, the DC-DC and LDO enables and voltages (and the enables
+# as output wires, for a backlight on LDO2/LDO3), shutdown through 32h, the
+# power and charge status and the ADC (battery voltage and current, VBUS, ACIN,
+# APS, temperature) from a fixed battery the board gives as properties, IRQ
+# enables and write-one-to-clear status on the active-low `irq` wire, and the
+# power key's short, long and power-off presses from a named host port through
+# record/replay, timed by the scheduler. Nothing charges. `no_std + alloc`, no
+# dependencies beyond the I2C bus.
+dev-axp192 = ["rsemu-bus/bus-i2c"]
+
+# A Texas Instruments BQ2560x single-cell battery charger on I2C
+# (src/dev/bq2560x.rs, `ti.bq2560x`): the register file with the BQ25601's
+# power-on values, the register reset, the part number, and the status and
+# fault bytes a board sets with properties (what is plugged in, whether it is
+# charging). Lets a driver that checks for its charger and programs it get
+# through; nothing is charged and no timer runs. `no_std + alloc`, no
+# dependencies beyond the I2C bus.
+dev-bq2560x = ["rsemu-bus/bus-i2c"]
+
+# A ROHM BU21023-class resistive touch controller on I2C (src/dev/bu21023.rs,
+# `rohm.bu21023`): the register file, the firmware download and start-up
+# handshake, and one active-low interrupt per sample, fed by the host pointer.
+# The navi's touch panel. `no_std + alloc`, no dependencies beyond the I2C bus.
+dev-bu21023 = ["rsemu-bus/bus-i2c"]
+
+# DVP camera sensors on SCCB (src/dev/camera, `camera.sensor`): the OmniVision
+# OVM7690, OV7740 and OV2640 and the GalaxyCore GC0308, GC0328 and GC2145, one
+# register map per model -- chip ID, soft reset, pages, output format (YUV422
+# in four byte orders, RGB565, Y8, 8/10-bit RAW, and JPEG passed through),
+# window and crop, mirror/flip, sync polarities, blanking, test pattern -- with
+# `pwdn`/`resetb` pins and the rest of a vendor init table stored as written.
+# The picture in front of the lens is host-supplied through a named scene on
+# the record/replay seam (`camera:<name>`), converted with BT.601's integer
+# equations, and offered to a parallel receiver (the STM32 DCMI, `st.dcmi`)
+# as typed frames through a named DVP port rather than pins: what a QR-code
+# wallet -- Passport, Jade, Krux -- needs to take a PSBT. Written from the
+# OV2640, GC0308 and GC2145 datasheets, and for the parts whose datasheet was
+# not to hand from permissive (MIT/Apache-2.0) register facts, each named in
+# its file. `no_std + alloc`, no `unsafe`, no dependencies beyond the I2C bus.
+dev-camera = ["rsemu-bus/bus-i2c"]
+
+# The Hynitron CST3xx-class (CST328) five-point capacitive touch controller
+# (src/dev/cst3xx.rs), `hynitron.cst3xx`, on I2C at 0x1A: 16-bit register
+# addresses, the normal-mode touch report at 0xD000 (finger ID/status, 12-bit
+# X/Y, pressure, the finger count at 0xD005 and the fixed 0xAB at 0xD006),
+# the debug-info version registers (0xD1F4-0xD20F), the 0xD1xx mode commands
+# (debug info, normal, reset, deep sleep), and an edge on IRQ per report.
+# Fingers come from a named host touch port through the record/replay seam
+# (`cst3xx-touch:<name>`). The OneKey Touch's touch controller. Written from
+# Hynitron's CST328 DataSheet V2.2; no driver, firmware or emulator source was
+# consulted (ROADMAP.md S1). `no_std + alloc`, no `unsafe`, no dependencies
+# beyond the I2C bus.
+dev-cst3xx = ["rsemu-bus/bus-i2c"]
+
+# A FocalTech FT6206/FT6236/FT6336-class capacitive touch controller on I2C
+# (src/dev/ft6x06.rs, `focaltech.ft6x06`): the working-mode register map at
+# address 0x38, two touch points with press-down/contact/lift-up event flags,
+# IDs and weights, the chip ID as a property, and `/INT` as a wire -- pulsed per
+# report in trigger mode, held while touched in polling mode. Reports come on a
+# grid of PERIODACTIVE periods in virtual time (a lazily advanced device). Touch
+# arrives through a named host object on the record/replay seam (`touch:<name>`)
+# with a swap/mirror mounting transform, so a scripted test can tap and a replay
+# taps at the same instant; `host::input` maps the pointer onto it. The small-TFT
+# panel behind the Trezor Model T class of devices. Written from FocalTech's
+# FT6x06 datasheet and its CTPM application note. `no_std + alloc`, no `unsafe`,
+# no dependencies beyond the I2C bus.
+dev-ft6x06 = ["rsemu-bus/bus-i2c"]
+
+# A GROW GM65-class serial barcode/QR scanner module (src/dev/gm65.rs,
+# `grow.gm65`), as Specter DIY and the Specter Shield carry: one end of a
+# `bus-uart` link to the host's UART (st.usart's `link`), with its zone-bit
+# command protocol (read, write and save, CRC-CCITT or `AB CD`, answered
+# `02 00 00 ...`), the manual, command, continuous and sensing modes with the
+# command trigger and the `trig` pin, the output prefix, suffix and CR/CRLF/TAB
+# terminator, and EEPROM-saved settings. What the camera sees arrives as
+# decoded strings from a named host port through record/replay, so a test can
+# scan a PSBT QR deterministically. `no_std + alloc`, no dependencies.
+dev-gm65 = ["rsemu-bus/bus-uart"]
+
+# The Goodix GT911 five-point capacitive touch controller (src/dev/gt911.rs),
+# `goodix.gt911`, on I2C at 0x5D: 16-bit register addresses, the product ID
+# "911" and firmware version, the configuration block (0x8047-0x8100) that only
+# takes effect once its checksum holds and Config_Fresh is written, the
+# coordinate buffer at 0x814E with up to five points, scans on its
+# Refresh_Rate period that wait for the host to clear the buffer status, and
+# INT in its four mechanisms (rising/falling edge, low/high level). Fingers
+# come from a named host touch port through the record/replay seam
+# (`gt911-touch:<name>`). The OneKey Pro's touch controller. Written from
+# Goodix's GT911 Programming Guide and datasheet Rev.09; no driver or emulator
+# source was consulted (ROADMAP.md S1). `no_std + alloc`, no `unsafe`, no
+# dependencies beyond the I2C bus.
+dev-gt911 = ["rsemu-bus/bus-i2c"]
+
+# An I2C bridge (src/dev/i2c_bridge.rs, `i2c.bridge`): two open-drain pins on
+# a board's nets whose traffic -- START, address, bytes, acknowledges, STOP --
+# is forwarded onto a named transactional I2C bus as its master, with the
+# bus's clock stretching shown as SCL held low. What lets a host that
+# bit-bangs I2C on GPIO reach a chip whose targets answer transactionally:
+# the STM32C011 system bootloader and the C011's own I2C slave, from the main
+# MCU of a two-chip board. `no_std + alloc`, no dependencies beyond the I2C
+# bus.
+dev-i2c-bridge = ["rsemu-bus/bus-i2c"]
+
+# A stand-in I2C target (src/dev/i2c_regfile.rs, `i2c.regfile`): a 256-byte
+# register file with an auto-incrementing pointer at each address it lists,
+# so a board's unmodelled codecs, decoders and serializers acknowledge and
+# read back instead of timing their drivers out. A placeholder by name.
+# `no_std + alloc`, no dependencies beyond the I2C bus.
+dev-i2c-regfile = ["rsemu-bus/bus-i2c"]
+
+# A GPIO matrix keypad (src/dev/keypad.rs): R row conductors, C column
+# conductors, and a switch contact at each crossing that -- while it is held --
+# shorts its row net to its column net. That is the whole part; a keypad matrix
+# has no register block, because the firmware does the scanning.
+#
+# Modelled: both scan directions off one wiring (drive a row low and read the
+# columns, or drive a column low and read the rows), `diodes = false` ghosting
+# computed as the connected component of the closed contacts -- so three corners
+# of a rectangle really do fabricate the fourth -- `diodes = true` to break
+# that, a `layout` so a host input map and a recording name `"5"` or `"ok"`
+# rather than a coordinate, and contact bounce as `bounce` extra transitions
+# `bounce-time` ticks apart, scheduled through the device's own clock domain as
+# a lazily advanced device (`ROADMAP.md` §4.2) and never a wall clock. The
+# device presents `Drive::Low` or `Drive::HiZ` and never `Drive::High`, because
+# a switch has no output stage; the pull-up comes from the net (`{ pull = "up" }`)
+# or from the MCU's PUPDR, so this needs `core::wire`'s tri-state model and
+# nothing else.
+#
+# Not modelled: the analogue of a partially closed contact, key-down current
+# (an emulated matrix sinks none), and the resistive ladder of an analogue
+# keypad -- that is a different part on one ADC pin, not a matrix.
+#
+# Presses cross into the machine through the record/replay seam and nowhere
+# else (`ROADMAP.md` §4.5): the matrix is a named host object, so a board whose
+# keypad the recorder does not know about is refused at build time.
+#
+# Written from what a switch between two conductors does; the electrical model
+# is `core::wire`'s, which cites ST RM0090 §8.3.10 for the pad side. No emulator
+# source was consulted (ROADMAP.md §1). `no_std + alloc`, no `unsafe`, no
+# dependencies.
+dev-keypad-matrix = []
+
+# An NXP PCA9420 power-management IC on I2C (src/dev/pca9420.rs,
+# `nxp.pca9420`): the charger and regulator registers as a file a driver reads
+# back, the ON key input and the active-low interrupt it raises through
+# SUB_INT0 and its mask. Nothing is charged or regulated. `no_std + alloc`, no
+# dependencies beyond the I2C bus.
+dev-pca9420 = ["rsemu-bus/bus-i2c"]
+
+# An Epson RX-8581 real-time clock on I2C (src/dev/rx8581.rs, `epson.rx8581`):
+# the BCD calendar counting on its own 32.768 kHz crystal from a `time`
+# property, flags and the STOP bit; alarm and timer are storage. The navi's
+# RTC. `no_std + alloc`, no dependencies beyond the I2C bus.
+dev-rx8581 = ["rsemu-bus/bus-i2c"]
+
+# An SG Micro SGM7220 USB Type-C configuration-channel controller on I2C
+# (src/dev/sgm7220.rs, `sgmicro.sgm7220`): the TUSB320-compatible register
+# file with its identity string, the configuration fields a driver writes, the
+# self-clearing soft reset and an active-low `int` while INTERRUPT_STATUS is
+# set. Nothing is ever plugged in, so the port reads unattached. `no_std +
+# alloc`, no dependencies beyond the I2C bus.
+dev-sgm7220 = ["rsemu-bus/bus-i2c"]
+
+# An STMicroelectronics STC3115 battery gas gauge on I2C (src/dev/stc3115.rs,
+# `st.stc3115`): the register file with its identity, RAM and OCV table, the
+# GG_RUN conversions every 500 ms and the soft reset, reporting a battery whose
+# voltage, charge, temperature and current are properties. What a
+# battery-powered board's firmware reads its charge level from. No cell model.
+# `no_std + alloc`, no dependencies beyond the I2C bus.
+dev-stc3115 = ["rsemu-bus/bus-i2c"]
+
+# The name `dev-stm32-tsc`, which `rsemu-dev-stm32` owns: a flag here, because the code
+# here checks it; `rsemu-dev-stm32` turns it on in this crate where it depends on it.
+dev-stm32-tsc = []
+
+# A black-box stand-in for a TMC THD89 secure element (src/dev/thd89.rs),
+# `tmc.thd89`, as OneKey's Pro bootloader talks to it over I2C: no host
+# interface or applet protocol for the chip is public, so this is the
+# framing that bootloader's traffic shows (a length, an APDU, an XOR check,
+# each way) and its GET DATA, answered with a configurable state byte; every
+# other command is "instruction not supported". The ECDH session, keys and
+# MACed exchanges that come later are not modelled. Run, never read: the
+# firmware is GPL. `no_std + alloc`, no `unsafe`, no dependencies beyond the
+# I2C bus.
+dev-thd89 = ["rsemu-bus/bus-i2c"]
+
+# Pulls in `std`. Without it the crate is `no_std + alloc`, which CI builds on
+# every commit — the emulation core must never depend on `std` (ROADMAP.md §0).
+std = ["rsemu-bus/std", "rsemu-core/std"]
+
+[lints.rust]
+# Scoped `#[allow(unsafe_code)]` only in the subsystems rsemu's CLAUDE.md lists.
+unsafe_code       = "deny"
+missing_docs      = "warn"
+unreachable_pub   = "warn"
+
+[lints.clippy]
+# Guest arithmetic wraps by definition, so the intent is spelled out at every
+# site rather than inherited from the build profile.
+arithmetic_side_effects = "allow"
+
+# See rsemu's Cargo.toml: full DWARF makes the test binaries enormous.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]

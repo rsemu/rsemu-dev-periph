@@ -29,11 +29,11 @@
 //! read-only register keeps its value when written. A model's page-select
 //! register is in every page and reads back the page.
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
-use core::fmt;
 
 use super::dvp::{self, CameraSensor, DvpFrame, DvpPort, DvpTiming};
 use super::scene::{self, DEFAULT_SCENE, Scene};

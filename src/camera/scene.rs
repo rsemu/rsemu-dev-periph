@@ -21,10 +21,10 @@
 //! [`Image::encode`]; an empty payload takes the picture away (the lens sees
 //! black).
 
+use ::core::fmt;
 use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
-use core::fmt;
 
 use super::{Image, SharedImage};
 use crate::core::error::Result;
@@ -103,7 +103,7 @@ impl Scene {
 ///
 /// # Errors
 ///
-/// [`crate::Error::Config`] if another kind of object holds the name.
+/// [`crate::core::Error::Config`] if another kind of object holds the name.
 pub fn open(hosts: &HostObjects, name: &str) -> Result<Arc<Scene>> {
     hosts.open(KIND, name, Scene::new)
 }
@@ -163,6 +163,6 @@ pub fn sink(scene: &Arc<Scene>) -> Arc<dyn InputSink> {
 }
 
 /// [`sink`], through the erased handle the host-object table holds.
-fn make_sink(object: &Arc<dyn core::any::Any + Send + Sync>) -> Option<Arc<dyn InputSink>> {
+fn make_sink(object: &Arc<dyn ::core::any::Any + Send + Sync>) -> Option<Arc<dyn InputSink>> {
     Some(sink(&Arc::clone(object).downcast::<Scene>().ok()?))
 }

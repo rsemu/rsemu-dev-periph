@@ -38,7 +38,7 @@ fn init(d: &Bu21023) {
     write(d, &[0x71, 0x00]);
     assert!(!d.interrupting());
     let mut download = alloc::vec![0x72];
-    download.extend(core::iter::repeat_n(0xa5, 8192));
+    download.extend(::core::iter::repeat_n(0xa5, 8192));
     write(d, &download);
     assert!(d.interrupting(), "the firmware's start-up edge");
     assert_eq!(read(d, 0x2a, 1), [0x10]);

@@ -131,10 +131,10 @@
 //! working-mode register map and register definitions (§3.1). No driver of any
 //! licence and no emulator source was consulted (`ROADMAP.md` §1).
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::string::{String, ToString};
 use alloc::sync::Arc;
-use core::fmt;
 
 use crate::bus::i2c::wires::{SlaveWires, SlaveWiresState, pin as line};
 use crate::bus::i2c::{Ack, Address, Direction, I2cBus, I2cSlave, buses};
@@ -766,7 +766,7 @@ pub mod touch {
     ///
     /// # Errors
     ///
-    /// [`crate::Error::Config`] if another kind of host object already holds
+    /// [`crate::core::Error::Config`] if another kind of host object already holds
     /// that name.
     pub fn open(hosts: &HostObjects, name: &str) -> Result<Arc<Panel>> {
         hosts.open(KIND, name, Panel::new)
@@ -848,7 +848,7 @@ pub mod touch {
 
     /// [`sink`], reached through the erased handle the host-object table
     /// holds, so a sealed table can wire a panel without being told.
-    fn make_sink(object: &Arc<dyn core::any::Any + Send + Sync>) -> Option<Arc<dyn InputSink>> {
+    fn make_sink(object: &Arc<dyn ::core::any::Any + Send + Sync>) -> Option<Arc<dyn InputSink>> {
         Some(sink(&Arc::clone(object).downcast::<Panel>().ok()?))
     }
 }

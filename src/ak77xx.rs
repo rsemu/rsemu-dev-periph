@@ -35,11 +35,11 @@
 //! CRC above. The navi's part is an AK77xx whose register meanings differ
 //! from the AK7755's in places; the commands do not.
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::bus::i2c::{Ack, Address, Direction, I2cBus, I2cSlave, buses};
 use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind};
@@ -118,7 +118,7 @@ impl Default for State {
 impl State {
     /// Acts on a finished write transaction.
     fn command(&mut self) {
-        let w = core::mem::take(&mut self.write);
+        let w = ::core::mem::take(&mut self.write);
         self.writing = false;
         let Some(&c) = w.first() else { return };
         let address = |w: &[u8]| -> usize {

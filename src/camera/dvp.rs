@@ -24,9 +24,9 @@
 //! rendezvous — nothing crosses from the host here; the picture does that
 //! through [`super::scene`].
 
+use ::core::fmt;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::core::error::Result;
 use crate::core::hosts::{HostKind, HostObjects};
@@ -225,7 +225,7 @@ pub const KIND: HostKind = HostKind::rendezvous("dvp");
 ///
 /// # Errors
 ///
-/// [`crate::Error::Config`] if the name is already another kind of object.
+/// [`crate::core::Error::Config`] if the name is already another kind of object.
 pub fn attach(props: &Props, name: &str) -> Result<Arc<DvpPort>> {
     props.host(KIND, name, DvpPort::new)
 }
