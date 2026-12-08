@@ -78,7 +78,8 @@ impl Scene {
         self.set(image.map(Arc::new));
     }
 
-    pub(crate) fn set(&self, image: SharedImage) {
+    #[doc(hidden)]
+    pub fn set(&self, image: SharedImage) {
         let mut s = self.state.lock();
         s.0 = image;
         s.1 = s.1.wrapping_add(1);
