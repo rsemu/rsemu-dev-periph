@@ -34,8 +34,8 @@ exclude = [
 ]
 
 [dependencies]
-rsemu-core = { version = "0.1", default-features = false }
-rsemu-bus = { version = "0.1", default-features = false }
+rsemu-core = { version = "0.2", default-features = false }
+rsemu-bus = { version = "0.2", default-features = false }
 oxideav-png = { version = "0.1.12", default-features = false, optional = true }
 
 [features]
