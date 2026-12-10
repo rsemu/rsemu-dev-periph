@@ -54,6 +54,8 @@ pub(crate) mod dev {
     pub(crate) use crate::i2c_regfile;
     #[cfg(feature = "dev-keypad-matrix")]
     pub(crate) use crate::keypad;
+    #[cfg(feature = "dev-npm1300")]
+    pub(crate) use crate::npm1300;
     #[cfg(feature = "dev-pca9420")]
     pub(crate) use crate::pca9420;
     #[cfg(feature = "dev-rx8581")]
@@ -99,6 +101,10 @@ pub mod ft6x06;
 #[cfg(feature = "dev-gt911")]
 #[cfg_attr(docsrs, doc(cfg(feature = "dev-gt911")))]
 pub mod gt911;
+
+#[cfg(feature = "dev-npm1300")]
+#[cfg_attr(docsrs, doc(cfg(feature = "dev-npm1300")))]
+pub mod npm1300;
 
 #[cfg(feature = "dev-pca9420")]
 #[cfg_attr(docsrs, doc(cfg(feature = "dev-pca9420")))]
@@ -259,6 +265,12 @@ pub fn register(c: &mut crate::machine::Catalog) -> crate::core::Result<()> {
             crate::dev::axp192::register,
             crate::dev::axp192::bind,
             [crate::dev::axp192::schema()],
+        )?;
+        #[cfg(feature = "dev-npm1300")]
+        c.add_classes(
+            crate::dev::npm1300::register,
+            crate::dev::npm1300::bind,
+            [crate::dev::npm1300::schema()],
         )?;
         #[cfg(feature = "dev-adp5587")]
         c.add_classes(

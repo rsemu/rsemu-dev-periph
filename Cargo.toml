@@ -210,6 +210,18 @@ dev-i2c-regfile = ["rsemu-bus/bus-i2c"]
 # dependencies.
 dev-keypad-matrix = []
 
+# A Nordic nPM1300 power-management IC on I2C (src/dev/npm1300.rs,
+# `nordic.npm1300`): the 16-bit-addressed register file with the MAIN event
+# and interrupt-enable sets and clears and the interrupt on a GPIO output
+# port, VBUS and charger status from a battery and VBUS the board gives (and
+# may change while running), the system ADC's tasks with their results and
+# conversion-done events after the data sheet's conversion time, timed by the
+# scheduler, the bucks and load switches as rail outputs, and Ship, Hibernate
+# and the software power cycle, with a `ship` output a board wires as its
+# power-off. Nothing charges. `no_std + alloc`, no dependencies beyond the
+# I2C bus.
+dev-npm1300 = ["rsemu-bus/bus-i2c"]
+
 # An NXP PCA9420 power-management IC on I2C (src/dev/pca9420.rs,
 # `nxp.pca9420`): the charger and regulator registers as a file a driver reads
 # back, the ON key input and the active-low interrupt it raises through
