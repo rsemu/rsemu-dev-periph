@@ -10,6 +10,18 @@ rsemu 0.0.29. For the history of this code before 0.1.0, see
 [rsemu's changelog](https://github.com/rsemu/rsemu/blob/master/CHANGELOG.md).
 
 ## [Unreleased]
+## [0.2.2](https://github.com/rsemu/rsemu-dev-periph/compare/v0.2.1...v0.2.2) - 2026-12-13
+
+### Added
+
+- *(machine)* register the family version with the catalog
+- expose the crate version for snapshot metadata
+- *(dev-periph)* add timed DRV2624 haptics and register both I2C peripherals
+- *(dev-stwlc32)* model a Qi receiver on I2C
+
+### Other
+
+- require rsemu-core 0.2.3 for versioned registration
 ## [0.2.1](https://github.com/rsemu/rsemu-dev-periph/compare/v0.2.0...v0.2.1) - 2026-12-12
 
 ### Other
