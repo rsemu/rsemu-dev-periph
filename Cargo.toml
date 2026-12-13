@@ -243,6 +243,14 @@ dev-rx8581 = ["rsemu-bus/bus-i2c"]
 # alloc`, no dependencies beyond the I2C bus.
 dev-sgm7220 = ["rsemu-bus/bus-i2c"]
 
+# TI DRV2624/5 haptic driver with waveform RAM, timed playback and an
+# observable vibrating output.
+dev-drv2624 = ["rsemu-bus/bus-i2c"]
+
+# ST wireless power receiver with pad input, programmable status,
+# monitoring registers and an active-low interrupt.
+dev-stwlc32 = ["rsemu-bus/bus-i2c"]
+
 # An STMicroelectronics STC3115 battery gas gauge on I2C (src/dev/stc3115.rs,
 # `st.stc3115`): the register file with its identity, RAM and OCV table, the
 # GG_RUN conversions every 500 ms and the soft reset, reporting a battery whose

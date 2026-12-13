@@ -3,7 +3,7 @@
 //! PMICs and chargers, an RTC, a fuel gauge, a keypad, a camera sensor, a
 //! barcode scanner and the generic I²C register file and bridge.
 //!
-//! The family spans several modules of [`crate::dev`], none of which is
+//! The family spans several modules of `crate::dev`, none of which is
 //! compiled for every member, so its `register` lives here, always compiled,
 //! with one `#[cfg]` arm per component.
 
@@ -42,6 +42,8 @@ pub(crate) mod dev {
     pub(crate) use crate::camera;
     #[cfg(feature = "dev-cst3xx")]
     pub(crate) use crate::cst3xx;
+    #[cfg(feature = "dev-drv2624")]
+    pub(crate) use crate::drv2624;
     #[cfg(feature = "dev-ft6x06")]
     pub(crate) use crate::ft6x06;
     #[cfg(feature = "dev-gm65")]
@@ -64,6 +66,8 @@ pub(crate) mod dev {
     pub(crate) use crate::sgm7220;
     #[cfg(feature = "dev-stc3115")]
     pub(crate) use crate::stc3115;
+    #[cfg(feature = "dev-stwlc32")]
+    pub(crate) use crate::stwlc32;
     #[cfg(feature = "dev-thd89")]
     pub(crate) use crate::thd89;
     pub(crate) use rsemu_core::dev::*;
@@ -117,6 +121,14 @@ pub mod rx8581;
 #[cfg(feature = "dev-sgm7220")]
 #[cfg_attr(docsrs, doc(cfg(feature = "dev-sgm7220")))]
 pub mod sgm7220;
+
+#[cfg(feature = "dev-drv2624")]
+#[cfg_attr(docsrs, doc(cfg(feature = "dev-drv2624")))]
+pub mod drv2624;
+
+#[cfg(feature = "dev-stwlc32")]
+#[cfg_attr(docsrs, doc(cfg(feature = "dev-stwlc32")))]
+pub mod stwlc32;
 
 #[cfg(feature = "dev-stc3115")]
 #[cfg_attr(docsrs, doc(cfg(feature = "dev-stc3115")))]
@@ -247,6 +259,18 @@ pub fn register(c: &mut crate::machine::Catalog) -> crate::core::Result<()> {
             crate::dev::sgm7220::register,
             crate::dev::sgm7220::bind,
             [crate::dev::sgm7220::schema()],
+        )?;
+        #[cfg(feature = "dev-drv2624")]
+        c.add_classes(
+            crate::dev::drv2624::register,
+            crate::dev::drv2624::bind,
+            [crate::dev::drv2624::schema()],
+        )?;
+        #[cfg(feature = "dev-stwlc32")]
+        c.add_classes(
+            crate::dev::stwlc32::register,
+            crate::dev::stwlc32::bind,
+            [crate::dev::stwlc32::schema()],
         )?;
         #[cfg(feature = "dev-bq2560x")]
         c.add_classes(
