@@ -33,10 +33,10 @@ mod common;
 
 use std::sync::Arc;
 
-use crate::common::machine::{BuildOptions, Machine, catalog};
 use rsemu_core::clock::GlobalTime;
 use rsemu_core::device::ResetKind;
 use rsemu_core::hosts::HostObjects;
+use rsemu_core::machine::{BuildOptions, Machine};
 use rsemu_core::record::{Channel, InputLog, Recorder};
 use rsemu_core::wire::Level;
 use rsemu_dev_periph::keypad::{DEFAULT_KEYPAD_PORT, keys};
@@ -84,12 +84,12 @@ const SLICE: GlobalTime = GlobalTime::from_nanos(1_000_000);
 
 /// Build the board against a host-object table the caller keeps.
 fn build(hosts: &Arc<HostObjects>) -> Machine {
+    let catalog = common::catalog();
     let mut options = BuildOptions::new()
-        .with_classes(catalog::classes())
-        .with_bindings(catalog::bindings().expect("this build's bindings"));
+        .with_classes(catalog.classes().clone())
+        .with_bindings(catalog.bindings().clone());
     options.realize.hosts = Arc::clone(hosts);
-    let registry = catalog::registry().expect("this build's registry");
-    match crate::common::machine::build("keypad.machine", BOARD, &registry, &options) {
+    match rsemu_core::machine::build("keypad.machine", BOARD, catalog.registry(), &options) {
         Ok(m) => m,
         Err(e) => panic!("the keypad board does not realize: {e}"),
     }
@@ -246,16 +246,16 @@ fn a_recorded_session_replays_to_the_same_state_hash() {
 
 #[test]
 fn a_board_whose_keypad_has_no_channel_refuses_to_build() {
+    let catalog = common::catalog();
     let recorder = Arc::new(Recorder::recording());
     let hosts = Arc::new(HostObjects::new());
     hosts.seal(Arc::clone(&recorder)).expect("an empty table");
 
     let mut options = BuildOptions::new()
-        .with_classes(catalog::classes())
-        .with_bindings(catalog::bindings().expect("this build's bindings"));
+        .with_classes(catalog.classes().clone())
+        .with_bindings(catalog.bindings().clone());
     options.realize.hosts = hosts;
-    let registry = catalog::registry().expect("this build's registry");
-    let err = crate::common::machine::build("keypad.machine", BOARD, &registry, &options)
+    let err = rsemu_core::machine::build("keypad.machine", BOARD, catalog.registry(), &options)
         .expect_err("the keypad has no channel");
     let text = format!("{err}");
     assert!(

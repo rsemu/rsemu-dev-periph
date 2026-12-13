@@ -139,16 +139,16 @@ use alloc::boxed::Box;
 use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 
-use crate::bus::i2c::wires::{SlaveWires, SlaveWiresState, pin as line};
-use crate::bus::i2c::{Ack, Address, Direction, I2cBus, I2cSlave, buses};
-use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
-use crate::core::error::{Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::sched::{AccessKind, LazyHandle};
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{AtomicU64, LockRank, Mutex, Ordering};
-use crate::core::wire::{Level, WireId, WireSource};
-use crate::machine::realize::Instance;
+use rsemu_bus::i2c::wires::{SlaveWires, SlaveWiresState, pin as line};
+use rsemu_bus::i2c::{Ack, Address, Direction, I2cBus, I2cSlave, buses};
+use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
+use rsemu_core::error::{Error, Result};
+use rsemu_core::machine::realize::Instance;
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::sched::{AccessKind, LazyHandle};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{AtomicU64, LockRank, Mutex, Ordering};
+use rsemu_core::wire::{Level, WireId, WireSource};
 
 /// The class name a machine description writes.
 pub const CLASS_NAME: &str = "hynitron.cst3xx";
@@ -736,17 +736,17 @@ impl I2cSlave for Panel {
 // ---------------------------------------------------------------------------
 
 /// The build's named CST3xx touch ports, the same shape as
-/// [`gt911::touch`](crate::dev::gt911::touch) under their own kind.
+/// [`gt911::touch`](crate::gt911::touch) under their own kind.
 pub mod touch {
     use super::{POINTS, Panel};
     use alloc::string::String;
     use alloc::sync::Arc;
     use alloc::vec::Vec;
 
-    use crate::core::error::Result;
-    use crate::core::hosts::{HostKind, HostObjects};
-    use crate::core::props::Props;
-    use crate::core::record::{Channel, FnSink, InputSink};
+    use rsemu_core::error::Result;
+    use rsemu_core::hosts::{HostKind, HostObjects};
+    use rsemu_core::props::Props;
+    use rsemu_core::record::{Channel, FnSink, InputSink};
 
     /// The kind a CST3xx touch port is filed under.
     pub const KIND: HostKind = HostKind::door("cst3xx-touch", make_sink);
@@ -756,7 +756,7 @@ pub mod touch {
     ///
     /// # Errors
     ///
-    /// [`crate::core::Error::Config`] if another kind of host object holds the name.
+    /// [`rsemu_core::Error::Config`] if another kind of host object holds the name.
     pub fn open(hosts: &HostObjects, name: &str) -> Result<Arc<Panel>> {
         hosts.open(KIND, name, Panel::new)
     }
@@ -1209,7 +1209,7 @@ impl Instance for Cst3xx {}
 /// # Errors
 ///
 /// If something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&CLASS)
 }
 
@@ -1218,14 +1218,14 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// If the name is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(Cst3xx::new(props)?)))
 }
 
 /// The validator's view of this class.
 #[must_use]
-pub fn schema() -> crate::machine::validate::ClassSchema {
-    use crate::machine::validate::{ClassSchema, PortDir, PropSchema};
+pub fn schema() -> rsemu_core::machine::validate::ClassSchema {
+    use rsemu_core::machine::validate::{ClassSchema, PortDir, PropSchema};
     let u32_max = u64::from(u32::MAX);
     ClassSchema::new(CLASS_NAME)
         .prop(PropSchema::new("bus", ValueKind::Str))

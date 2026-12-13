@@ -18,7 +18,7 @@
 //!
 //! * **[`scene`]** is the host's end: a named host object holding the
 //!   [`Image`] in front of the lens. It is a *door* in the record/replay sense
-//!   ([`crate::core::record`]): a new picture crosses into the machine as a
+//!   ([`rsemu_core::record`]): a new picture crosses into the machine as a
 //!   recorded `(instant, payload)` on the channel `camera:<name>`, so a
 //!   scripted run that shows a QR code at some instant replays bit for bit.
 //!   A picture is a level, like a finger on a touch panel: it stays until the
@@ -78,7 +78,7 @@ use alloc::sync::Arc;
 use alloc::vec;
 use alloc::vec::Vec;
 
-use crate::core::error::{Error, Result};
+use rsemu_core::error::{Error, Result};
 
 pub mod dvp;
 pub mod scene;

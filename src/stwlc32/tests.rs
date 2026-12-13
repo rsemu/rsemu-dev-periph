@@ -1,12 +1,12 @@
 //! Exercise the receiver through a named I²C bus and the board pins.
 
 use super::*;
-use crate::core::device::Deferred;
-use crate::core::hosts::HostObjects;
-use crate::core::space::RequesterId;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::wire::Wire;
 use alloc::vec::Vec;
+use rsemu_core::device::Deferred;
+use rsemu_core::hosts::HostObjects;
+use rsemu_core::space::RequesterId;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::wire::Wire;
 
 const ADDR: Address = Address::Seven(0x61);
 

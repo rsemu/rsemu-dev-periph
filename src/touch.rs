@@ -20,8 +20,8 @@
 use alloc::sync::Arc;
 
 #[cfg(feature = "dev-bu21023")]
-use crate::dev::bu21023::Bu21023;
-use crate::host::input::{InputEvent, InputSink};
+use crate::bu21023::Bu21023;
+use rsemu_core::host::input::{InputEvent, InputSink};
 
 /// Delivers pointer events to a touch controller.
 #[cfg(feature = "dev-bu21023")]
@@ -40,7 +40,7 @@ impl TouchSink {
 
     /// Drive the touch controller this build constructed, if it has one.
     #[must_use]
-    pub fn open(hosts: &crate::core::hosts::HostObjects) -> Option<TouchSink> {
+    pub fn open(hosts: &rsemu_core::hosts::HostObjects) -> Option<TouchSink> {
         capture::take(hosts).map(TouchSink::new)
     }
 }
@@ -60,10 +60,10 @@ impl InputSink for TouchSink {
 pub mod capture {
     use alloc::sync::Arc;
 
-    use crate::core::error::Result;
-    use crate::core::hosts::{Captured, HostKind, HostObjects};
-    use crate::dev::bu21023::{Bu21023, CLASS};
-    use crate::machine::BuildOptions;
+    use crate::bu21023::{Bu21023, CLASS};
+    use rsemu_core::error::Result;
+    use rsemu_core::hosts::{Captured, HostKind, HostObjects};
+    use rsemu_core::machine::BuildOptions;
 
     /// Replace `rohm.bu21023`'s constructor in `options` with one that keeps a
     /// handle.
@@ -74,7 +74,7 @@ pub mod capture {
     ///
     /// # Errors
     ///
-    /// [`crate::core::Error::Config`] if something else has already claimed this
+    /// [`rsemu_core::Error::Config`] if something else has already claimed this
     /// build's capture table for this class.
     pub fn install(options: &mut BuildOptions) -> Result<()> {
         let seen: Arc<Captured<Bu21023>> =
@@ -110,21 +110,21 @@ pub mod capture {
 #[cfg(feature = "dev-ft6x06")]
 #[derive(Debug)]
 pub struct PanelSink {
-    panel: alloc::sync::Arc<crate::dev::ft6x06::Panel>,
+    panel: alloc::sync::Arc<crate::ft6x06::Panel>,
 }
 
 #[cfg(feature = "dev-ft6x06")]
 impl PanelSink {
     /// Drive `panel`.
     #[must_use]
-    pub fn new(panel: alloc::sync::Arc<crate::dev::ft6x06::Panel>) -> PanelSink {
+    pub fn new(panel: alloc::sync::Arc<crate::ft6x06::Panel>) -> PanelSink {
         PanelSink { panel }
     }
 
     /// Drive the first touch port this build opened, if it has one.
     #[must_use]
-    pub fn open(hosts: &crate::core::hosts::HostObjects) -> Option<PanelSink> {
-        use crate::dev::ft6x06::touch;
+    pub fn open(hosts: &rsemu_core::hosts::HostObjects) -> Option<PanelSink> {
+        use crate::ft6x06::touch;
         let name = touch::names(hosts).into_iter().next()?;
         let panel = touch::get(hosts, &name).ok().flatten()?;
         Some(PanelSink::new(panel))
@@ -150,21 +150,21 @@ impl InputSink for PanelSink {
 #[cfg(feature = "dev-gt911")]
 #[derive(Debug)]
 pub struct Gt911Sink {
-    panel: alloc::sync::Arc<crate::dev::gt911::Panel>,
+    panel: alloc::sync::Arc<crate::gt911::Panel>,
 }
 
 #[cfg(feature = "dev-gt911")]
 impl Gt911Sink {
     /// Drive `panel`.
     #[must_use]
-    pub fn new(panel: alloc::sync::Arc<crate::dev::gt911::Panel>) -> Gt911Sink {
+    pub fn new(panel: alloc::sync::Arc<crate::gt911::Panel>) -> Gt911Sink {
         Gt911Sink { panel }
     }
 
     /// Drive the first GT911 touch port this build opened, if it has one.
     #[must_use]
-    pub fn open(hosts: &crate::core::hosts::HostObjects) -> Option<Gt911Sink> {
-        use crate::dev::gt911::touch;
+    pub fn open(hosts: &rsemu_core::hosts::HostObjects) -> Option<Gt911Sink> {
+        use crate::gt911::touch;
         let name = touch::names(hosts).into_iter().next()?;
         let panel = touch::get(hosts, &name).ok().flatten()?;
         Some(Gt911Sink::new(panel))
@@ -188,21 +188,21 @@ impl InputSink for Gt911Sink {
 #[cfg(feature = "dev-cst3xx")]
 #[derive(Debug)]
 pub struct Cst3xxSink {
-    panel: alloc::sync::Arc<crate::dev::cst3xx::Panel>,
+    panel: alloc::sync::Arc<crate::cst3xx::Panel>,
 }
 
 #[cfg(feature = "dev-cst3xx")]
 impl Cst3xxSink {
     /// Drive `panel`.
     #[must_use]
-    pub fn new(panel: alloc::sync::Arc<crate::dev::cst3xx::Panel>) -> Cst3xxSink {
+    pub fn new(panel: alloc::sync::Arc<crate::cst3xx::Panel>) -> Cst3xxSink {
         Cst3xxSink { panel }
     }
 
     /// Drive the first CST3xx touch port this build opened, if it has one.
     #[must_use]
-    pub fn open(hosts: &crate::core::hosts::HostObjects) -> Option<Cst3xxSink> {
-        use crate::dev::cst3xx::touch;
+    pub fn open(hosts: &rsemu_core::hosts::HostObjects) -> Option<Cst3xxSink> {
+        use crate::cst3xx::touch;
         let name = touch::names(hosts).into_iter().next()?;
         let panel = touch::get(hosts, &name).ok().flatten()?;
         Some(Cst3xxSink::new(panel))
@@ -221,12 +221,12 @@ impl InputSink for Cst3xxSink {
     }
 }
 
-/// The [`InputHook`](crate::host::input::InputHook) for a BU21023 resistive touch screen: how a
+/// The [`InputHook`](rsemu_core::host::input::InputHook) for a BU21023 resistive touch screen: how a
 /// frontend finds this sink without naming the family.
 #[cfg(feature = "dev-bu21023")]
-pub const TOUCH_HOOK: crate::host::input::InputHook = crate::host::input::InputHook::new(
+pub const TOUCH_HOOK: rsemu_core::host::input::InputHook = rsemu_core::host::input::InputHook::new(
     "touch.bu21023",
-    crate::host::input::InputHook::TOUCH,
+    rsemu_core::host::input::InputHook::TOUCH,
     open_touch_hook,
 )
 .with_install(capture::install);
@@ -234,71 +234,75 @@ pub const TOUCH_HOOK: crate::host::input::InputHook = crate::host::input::InputH
 /// [`TOUCH_HOOK`]'s `open`.
 #[cfg(feature = "dev-bu21023")]
 fn open_touch_hook(
-    hosts: &crate::core::hosts::HostObjects,
-) -> Option<alloc::sync::Arc<dyn crate::host::input::InputSink>> {
-    TouchSink::open(hosts)
-        .map(|s| alloc::sync::Arc::new(s) as alloc::sync::Arc<dyn crate::host::input::InputSink>)
+    hosts: &rsemu_core::hosts::HostObjects,
+) -> Option<alloc::sync::Arc<dyn rsemu_core::host::input::InputSink>> {
+    TouchSink::open(hosts).map(|s| {
+        alloc::sync::Arc::new(s) as alloc::sync::Arc<dyn rsemu_core::host::input::InputSink>
+    })
 }
 
-/// The [`InputHook`](crate::host::input::InputHook) for an FT6x06 capacitive touch panel: how a
+/// The [`InputHook`](rsemu_core::host::input::InputHook) for an FT6x06 capacitive touch panel: how a
 /// frontend finds this sink without naming the family.
 #[cfg(feature = "dev-ft6x06")]
-pub const PANEL_HOOK: crate::host::input::InputHook = crate::host::input::InputHook::new(
+pub const PANEL_HOOK: rsemu_core::host::input::InputHook = rsemu_core::host::input::InputHook::new(
     "touch.ft6x06",
-    crate::host::input::InputHook::TOUCH,
+    rsemu_core::host::input::InputHook::TOUCH,
     open_panel_hook,
 );
 
 /// [`PANEL_HOOK`]'s `open`.
 #[cfg(feature = "dev-ft6x06")]
 fn open_panel_hook(
-    hosts: &crate::core::hosts::HostObjects,
-) -> Option<alloc::sync::Arc<dyn crate::host::input::InputSink>> {
-    PanelSink::open(hosts)
-        .map(|s| alloc::sync::Arc::new(s) as alloc::sync::Arc<dyn crate::host::input::InputSink>)
+    hosts: &rsemu_core::hosts::HostObjects,
+) -> Option<alloc::sync::Arc<dyn rsemu_core::host::input::InputSink>> {
+    PanelSink::open(hosts).map(|s| {
+        alloc::sync::Arc::new(s) as alloc::sync::Arc<dyn rsemu_core::host::input::InputSink>
+    })
 }
 
-/// The [`InputHook`](crate::host::input::InputHook) for a GT911 capacitive touch panel: how a
+/// The [`InputHook`](rsemu_core::host::input::InputHook) for a GT911 capacitive touch panel: how a
 /// frontend finds this sink without naming the family.
 #[cfg(feature = "dev-gt911")]
-pub const GT911_HOOK: crate::host::input::InputHook = crate::host::input::InputHook::new(
+pub const GT911_HOOK: rsemu_core::host::input::InputHook = rsemu_core::host::input::InputHook::new(
     "touch.gt911",
-    crate::host::input::InputHook::TOUCH,
+    rsemu_core::host::input::InputHook::TOUCH,
     open_gt911_hook,
 );
 
 /// [`GT911_HOOK`]'s `open`.
 #[cfg(feature = "dev-gt911")]
 fn open_gt911_hook(
-    hosts: &crate::core::hosts::HostObjects,
-) -> Option<alloc::sync::Arc<dyn crate::host::input::InputSink>> {
-    Gt911Sink::open(hosts)
-        .map(|s| alloc::sync::Arc::new(s) as alloc::sync::Arc<dyn crate::host::input::InputSink>)
+    hosts: &rsemu_core::hosts::HostObjects,
+) -> Option<alloc::sync::Arc<dyn rsemu_core::host::input::InputSink>> {
+    Gt911Sink::open(hosts).map(|s| {
+        alloc::sync::Arc::new(s) as alloc::sync::Arc<dyn rsemu_core::host::input::InputSink>
+    })
 }
 
-/// The [`InputHook`](crate::host::input::InputHook) for a CST3xx capacitive touch panel: how a
+/// The [`InputHook`](rsemu_core::host::input::InputHook) for a CST3xx capacitive touch panel: how a
 /// frontend finds this sink without naming the family.
 #[cfg(feature = "dev-cst3xx")]
-pub const CST3XX_HOOK: crate::host::input::InputHook = crate::host::input::InputHook::new(
+pub const CST3XX_HOOK: rsemu_core::host::input::InputHook = rsemu_core::host::input::InputHook::new(
     "touch.cst3xx",
-    crate::host::input::InputHook::TOUCH,
+    rsemu_core::host::input::InputHook::TOUCH,
     open_cst3xx_hook,
 );
 
 /// [`CST3XX_HOOK`]'s `open`.
 #[cfg(feature = "dev-cst3xx")]
 fn open_cst3xx_hook(
-    hosts: &crate::core::hosts::HostObjects,
-) -> Option<alloc::sync::Arc<dyn crate::host::input::InputSink>> {
-    Cst3xxSink::open(hosts)
-        .map(|s| alloc::sync::Arc::new(s) as alloc::sync::Arc<dyn crate::host::input::InputSink>)
+    hosts: &rsemu_core::hosts::HostObjects,
+) -> Option<alloc::sync::Arc<dyn rsemu_core::host::input::InputSink>> {
+    Cst3xxSink::open(hosts).map(|s| {
+        alloc::sync::Arc::new(s) as alloc::sync::Arc<dyn rsemu_core::host::input::InputSink>
+    })
 }
 
 #[cfg(all(test, feature = "dev-cst3xx"))]
 mod cst3xx_tests {
     use super::*;
-    use crate::core::hosts::HostObjects;
-    use crate::dev::cst3xx::touch;
+    use crate::cst3xx::touch;
+    use rsemu_core::hosts::HostObjects;
 
     #[test]
     fn the_left_button_is_the_cst3xxs_finger() {
@@ -323,8 +327,8 @@ mod cst3xx_tests {
 #[cfg(all(test, feature = "dev-gt911"))]
 mod gt911_tests {
     use super::*;
-    use crate::core::hosts::HostObjects;
-    use crate::dev::gt911::touch;
+    use crate::gt911::touch;
+    use rsemu_core::hosts::HostObjects;
 
     #[test]
     fn the_left_button_is_the_gt911s_finger() {
@@ -349,8 +353,8 @@ mod gt911_tests {
 #[cfg(all(test, feature = "dev-ft6x06"))]
 mod tests {
     use super::*;
-    use crate::core::hosts::HostObjects;
-    use crate::dev::ft6x06::touch;
+    use crate::ft6x06::touch;
+    use rsemu_core::hosts::HostObjects;
 
     #[test]
     fn the_left_button_is_the_finger() {

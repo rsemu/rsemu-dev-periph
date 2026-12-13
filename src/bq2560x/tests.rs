@@ -1,5 +1,5 @@
 use super::*;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
 
 const UNPLUGGED: Config = Config {
     address: DEFAULT_ADDRESS,

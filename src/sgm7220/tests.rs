@@ -1,6 +1,6 @@
 use super::*;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
 use alloc::vec::Vec;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
 
 const ADDR: Address = Address::Seven(DEFAULT_ADDRESS);
 
@@ -216,7 +216,7 @@ fn a_snapshot_round_trips() {
 
 #[test]
 fn the_properties_are_checked() {
-    use crate::core::props::Value;
+    use rsemu_core::props::Value;
     assert!(Sgm7220::new(&Props::new()).is_err(), "no bus");
     let props = Props::new().with("address", Value::Uint(0x80));
     let mut r = props.reader();

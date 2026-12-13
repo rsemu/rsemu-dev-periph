@@ -1,9 +1,9 @@
 use super::*;
-use crate::bus::i2c::wires::{MasterEvent, MasterOp, MasterWires, pin};
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::sync::AtomicBool;
-use crate::core::wire::{Wire, WireSource};
 use alloc::vec::Vec;
+use rsemu_bus::i2c::wires::{MasterEvent, MasterOp, MasterWires, pin};
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::sync::AtomicBool;
+use rsemu_core::wire::{Wire, WireSource};
 
 /// A register file at one address, which can be told to stretch.
 #[derive(Debug)]

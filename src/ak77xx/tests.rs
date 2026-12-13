@@ -1,5 +1,5 @@
 use super::*;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
 
 fn on_bus() -> (Ak77xx, Arc<I2cBus>) {
     let bus = Arc::new(I2cBus::new());

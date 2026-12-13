@@ -1,6 +1,6 @@
 use super::*;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::sync::Mutex;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::sync::Mutex;
 
 fn dev() -> Npm1300 {
     Npm1300::with_bus(None)
@@ -77,7 +77,7 @@ impl Probe {
 fn probe(d: &Npm1300, port: &str) -> Arc<Probe> {
     let probe = Arc::new(Probe::default());
     let id = WireId(1);
-    let wire = crate::core::wire::Wire::builder()
+    let wire = rsemu_core::wire::Wire::builder()
         .source(id)
         .sink(Arc::clone(&probe) as Arc<dyn WireSink>, 0)
         .build_shared();

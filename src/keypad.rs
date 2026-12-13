@@ -26,7 +26,7 @@
 //! whatever else is on it — the MCU's push-pull row driver, the board's
 //! pull-up, the `PUPDR` bits inside the pad. So this device only ever presents
 //! [`Drive::Low`] or [`Drive::HiZ`], never [`Drive::High`], and it expects its
-//! nets to carry a [`Pull`](crate::core::wire::Pull): write
+//! nets to carry a [`Pull`](rsemu_core::wire::Pull): write
 //! `wire keypad.col0 -> gpioc.in0 { pull = "up" }` and the whole net is
 //! resolved rather than per-sink. A keypad on a per-sink net still runs, but
 //! "nobody is driving" is not a state such a net can represent, so an idle
@@ -50,7 +50,7 @@
 //! down and nothing pulls it down, which is why a matrix declared wider than
 //! the board wires up does not fabricate shorts along its unused edge.
 //!
-//! [`PortDir::InOut`]: crate::machine::validate::PortDir::InOut
+//! [`PortDir::InOut`]: rsemu_core::machine::validate::PortDir::InOut
 //!
 //! # Ghosting, and the diode that cures it
 //!
@@ -96,7 +96,7 @@
 //! `new(props)` exactly as the Game Boy's joypad opens its pad. [`keys::channel`]
 //! is the channel a recorder registers, [`keys::sink`] is what a recorded
 //! payload does, and a board whose keypad the recorder does not know about is
-//! refused by [`HostObjects::seal`](crate::core::hosts::HostObjects::seal) at
+//! refused by [`HostObjects::seal`](rsemu_core::hosts::HostObjects::seal) at
 //! build time.
 //!
 //! # Sources
@@ -105,7 +105,7 @@
 //! part: it is a wiring pattern, and everything here is derived from what a
 //! switch between two conductors does. The electrical model it is expressed in
 //! — strong drivers beating weak ones, open-drain stages, a net's own resistor
-//! — is [`core::wire`](crate::core::wire)'s, which cites ST RM0090 §8.3.10 for
+//! — is [`core::wire`](rsemu_core::wire)'s, which cites ST RM0090 §8.3.10 for
 //! the pad side of it. No emulator source was consulted (`ROADMAP.md` §1).
 
 use ::core::fmt;
@@ -116,13 +116,13 @@ use alloc::sync::Arc;
 use alloc::vec;
 use alloc::vec::Vec;
 
-use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
-use crate::core::error::{Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{AtomicBool, AtomicU32, LockRank, Mutex, Ordering};
-use crate::core::wire::{Drive, Level, WireId, WireSink, WireSource};
-use crate::machine::validate::port_index;
+use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
+use rsemu_core::error::{Error, Result};
+use rsemu_core::machine::validate::port_index;
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{AtomicBool, AtomicU32, LockRank, Mutex, Ordering};
+use rsemu_core::wire::{Drive, Level, WireId, WireSink, WireSource};
 
 /// The class name a machine description writes.
 const CLASS_NAME: &str = "keypad.matrix";
@@ -537,7 +537,7 @@ impl Keys {
     }
 
     /// How many recomputes gave up before the matrix stopped changing: a
-    /// diagnostic, like [`Wire::unsettled`](crate::core::wire::Wire::unsettled)
+    /// diagnostic, like [`Wire::unsettled`](rsemu_core::wire::Wire::unsettled)
     /// and for the same reason. Non-zero only for a board that has wired this
     /// matrix into a combinational loop.
     #[must_use]
@@ -848,11 +848,11 @@ fn unpack(bytes: &[u8], out: &mut [bool]) {
 
 /// The build's named keypad ports.
 ///
-/// The same shape as [`chardev::ports`](crate::host::chardev::ports) and the
+/// The same shape as [`chardev::ports`](rsemu_core::host::chardev::ports) and the
 /// Game Boy's `gb::joypad::pads`: a *name* is the only thing that can travel
 /// from a machine description into a device constructor, and both ends resolve
 /// it against the build's own
-/// [`HostObjects`](crate::core::hosts::HostObjects).
+/// [`HostObjects`](rsemu_core::hosts::HostObjects).
 ///
 /// ```text
 /// machine file:  object pad "keypad.matrix" { rows = 4, cols = 3, keys = "keypad" }
@@ -865,10 +865,10 @@ pub mod keys {
     use alloc::sync::Arc;
     use alloc::vec::Vec;
 
-    use crate::core::error::Result;
-    use crate::core::hosts::{HostKind, HostObjects};
-    use crate::core::props::Props;
-    use crate::core::record::{Channel, FnSink, InputSink};
+    use rsemu_core::error::Result;
+    use rsemu_core::hosts::{HostKind, HostObjects};
+    use rsemu_core::props::Props;
+    use rsemu_core::record::{Channel, FnSink, InputSink};
 
     /// The kind a keypad port is filed under in a build's [`HostObjects`].
     pub const KIND: HostKind = HostKind::door("keypad", make_sink);
@@ -881,7 +881,7 @@ pub mod keys {
     ///
     /// # Errors
     ///
-    /// [`crate::core::Error::Config`] if another kind of host object already holds
+    /// [`rsemu_core::Error::Config`] if another kind of host object already holds
     /// that name.
     pub fn open(hosts: &HostObjects, name: &str) -> Result<Arc<Keys>> {
         hosts.open(KIND, name, Keys::new)
@@ -892,7 +892,7 @@ pub mod keys {
     ///
     /// The **device** side, called from `new(props)`: acquiring a host object
     /// is allocation, not an outward action
-    /// ([`core::hosts`](crate::core::hosts) argues the case). A `Props` that
+    /// ([`core::hosts`](rsemu_core::hosts) argues the case). A `Props` that
     /// belongs to no build gets a private keypad, so a device a unit test built
     /// directly still works and simply meets nobody.
     ///
@@ -942,7 +942,7 @@ pub mod keys {
     ///
     /// `keypad:keypad`, which is the same `(kind, name)` pair the host-object
     /// table files the keypad under — so a board whose keypad has no channel is
-    /// refused by [`HostObjects::seal`](crate::core::hosts::HostObjects::seal)
+    /// refused by [`HostObjects::seal`](rsemu_core::hosts::HostObjects::seal)
     /// naming this string.
     #[must_use]
     pub fn channel(name: &str) -> Channel {
@@ -969,7 +969,7 @@ pub mod keys {
     /// [`sink`], reached through the erased handle the host-object table holds.
     ///
     /// What [`KIND`] carries so that
-    /// [`HostObjects::seal`](crate::core::hosts::HostObjects::seal) can wire
+    /// [`HostObjects::seal`](rsemu_core::hosts::HostObjects::seal) can wire
     /// this keypad port to a recorder without the caller having to name it.
     /// `None` means something that is not a [`Keys`] is filed under `keypad` —
     /// two modules claiming one kind name, which the seal reports rather than
@@ -1252,7 +1252,7 @@ impl Device for Keypad {
     }
 }
 
-impl crate::machine::Instance for Keypad {}
+impl rsemu_core::machine::Instance for Keypad {}
 
 /// The properties `keypad.matrix` takes.
 static KEYPAD_PROPERTIES: &[PropertySpec] = &[
@@ -1315,7 +1315,7 @@ pub static KEYPAD_CLASS: DeviceClass = DeviceClass {
 /// # Errors
 ///
 /// [`Error::Config`] if something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&KEYPAD_CLASS)
 }
 
@@ -1324,7 +1324,7 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// [`Error::Config`] if the class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(Keypad::new(props)?)))
 }
 
@@ -1336,8 +1336,8 @@ pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
 /// is a pin and `rowx` is a typo — and the count is checked at realize, where
 /// the object exists.
 #[must_use]
-pub fn schema() -> crate::machine::validate::ClassSchema {
-    use crate::machine::validate::{ClassSchema, PortDir, PropSchema};
+pub fn schema() -> rsemu_core::machine::validate::ClassSchema {
+    use rsemu_core::machine::validate::{ClassSchema, PortDir, PropSchema};
     ClassSchema::new(CLASS_NAME)
         .combinational()
         .prop(PropSchema::new("rows", ValueKind::Uint).range(1, MAX_ROWS))

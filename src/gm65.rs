@@ -10,7 +10,7 @@
 //!
 //! # The line
 //!
-//! The module is one end of a [`bus::uart`](crate::bus::uart) link (`link`,
+//! The module is one end of a [`bus::uart`](rsemu_bus::uart) link (`link`,
 //! `side` — `"b"` by default), the USART the other: `st.usart`'s `link`
 //! property, or any UART model with one. The line has no baud rate, so the
 //! module's (9600 by default, `002Ah`/`002Bh`) is stored, and a firmware that
@@ -111,16 +111,16 @@ use alloc::string::ToString;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
-use crate::bus::uart::{LinkEnd, Side, links};
-use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
-use crate::core::error::{Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::sched::{Budget, Consumed};
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{LockRank, Mutex};
-use crate::core::wire::{Level, WireId, WireSink};
-use crate::host::chardev::CharDevice;
-use crate::machine::realize::Instance;
+use rsemu_bus::uart::{LinkEnd, Side, links};
+use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
+use rsemu_core::error::{Error, Result};
+use rsemu_core::host::chardev::CharDevice;
+use rsemu_core::machine::realize::Instance;
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::sched::{Budget, Consumed};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{LockRank, Mutex};
+use rsemu_core::wire::{Level, WireId, WireSink};
 
 /// The class name a machine description writes.
 pub const CLASS_NAME: &str = "grow.gm65";
@@ -515,17 +515,17 @@ pub const DEFAULT_VERSION: u8 = 0x6e;
 ///
 /// The same shape as `ft6x06::touch`: a *name* travels from the machine file
 /// into the device constructor, and the host and the device resolve it
-/// against the build's own [`HostObjects`](crate::core::hosts::HostObjects).
+/// against the build's own [`HostObjects`](rsemu_core::hosts::HostObjects).
 pub mod codes {
     use super::Scanner;
     use alloc::string::String;
     use alloc::sync::Arc;
     use alloc::vec::Vec;
 
-    use crate::core::error::Result;
-    use crate::core::hosts::{HostKind, HostObjects};
-    use crate::core::props::Props;
-    use crate::core::record::{Channel, FnSink, InputSink};
+    use rsemu_core::error::Result;
+    use rsemu_core::hosts::{HostKind, HostObjects};
+    use rsemu_core::props::Props;
+    use rsemu_core::record::{Channel, FnSink, InputSink};
 
     /// The kind a code port is filed under in a build's [`HostObjects`].
     pub const KIND: HostKind = HostKind::door("barcode", make_sink);
@@ -535,7 +535,7 @@ pub mod codes {
     ///
     /// # Errors
     ///
-    /// [`crate::core::Error::Config`] if another kind of host object already holds
+    /// [`rsemu_core::Error::Config`] if another kind of host object already holds
     /// that name.
     pub fn open(hosts: &HostObjects, name: &str) -> Result<Arc<Scanner>> {
         hosts.open(KIND, name, Scanner::new)
@@ -804,7 +804,7 @@ impl Device for Gm65 {
         }
         // What the host's UART has sent and the module has not read: on the
         // board's wire, and in no other chunk.
-        crate::bus::uart::save_in_flight(self.link.as_deref(), w)
+        rsemu_bus::uart::save_in_flight(self.link.as_deref(), w)
     }
 
     fn load(&self, r: &mut ChunkReader<'_>) -> Result<()> {
@@ -832,7 +832,7 @@ impl Device for Gm65 {
         s.trigger = r.read_bool()?;
         s.spent = r.read_bool()?;
         s.reads = r.read_u64()?;
-        crate::bus::uart::load_in_flight(self.link.as_deref(), r)?;
+        rsemu_bus::uart::load_in_flight(self.link.as_deref(), r)?;
         *self.scanner.state.lock() = s;
         Ok(())
     }
@@ -845,7 +845,7 @@ impl Instance for Gm65 {}
 /// # Errors
 ///
 /// If something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&CLASS)
 }
 
@@ -854,14 +854,14 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// If the name is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(Gm65::new(props)?)))
 }
 
 /// The validator's view of this class.
 #[must_use]
-pub fn schema() -> crate::machine::validate::ClassSchema {
-    use crate::machine::validate::{ClassSchema, PortDir, PropSchema};
+pub fn schema() -> rsemu_core::machine::validate::ClassSchema {
+    use rsemu_core::machine::validate::{ClassSchema, PortDir, PropSchema};
     ClassSchema::new(CLASS_NAME)
         .prop(PropSchema::new("link", ValueKind::Str).required())
         .prop(PropSchema::new("side", ValueKind::Str).values(&["a", "b"]))

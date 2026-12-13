@@ -1,5 +1,5 @@
 use super::*;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
 
 fn dev() -> Adp5587 {
     Adp5587::with_bus(None)
@@ -64,13 +64,13 @@ fn it_answers_at_its_address_and_resets_to_zero() {
 
 #[test]
 fn a_press_and_release_through_the_host_port_queue_two_events_and_int() {
-    let hosts = crate::core::hosts::HostObjects::new();
+    let hosts = rsemu_core::hosts::HostObjects::new();
     let decoder = keys::open(&hosts, "keys").unwrap();
     let d = Adp5587::with_decoder(Arc::clone(&decoder), None);
     keypad(&d);
     let probe = Arc::new(Probe::default());
     let id = WireId(1);
-    let wire = crate::core::wire::Wire::builder()
+    let wire = rsemu_core::wire::Wire::builder()
         .source(id)
         .sink(Arc::clone(&probe) as Arc<dyn WireSink>, 0)
         .build_shared();

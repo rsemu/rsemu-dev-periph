@@ -34,10 +34,10 @@ use alloc::sync::Arc;
 use alloc::vec::Vec;
 
 #[cfg(feature = "dev-keypad-matrix")]
-use crate::dev::keypad::Keys;
-use crate::host::input::Keysym;
+use crate::keypad::Keys;
+use rsemu_core::host::input::Keysym;
 #[cfg(feature = "dev-keypad-matrix")]
-use crate::host::input::{InputEvent, InputSink};
+use rsemu_core::host::input::{InputEvent, InputSink};
 
 /// The button names a host key stands for, most specific first.
 #[must_use]
@@ -92,8 +92,8 @@ impl KeypadSink {
 
     /// Press the keys of the first keypad this build opened, if it has one.
     #[must_use]
-    pub fn open(hosts: &crate::core::hosts::HostObjects) -> Option<KeypadSink> {
-        use crate::dev::keypad::keys;
+    pub fn open(hosts: &rsemu_core::hosts::HostObjects) -> Option<KeypadSink> {
+        use crate::keypad::keys;
         let name = keys::names(hosts).into_iter().next()?;
         let keys = keys::get(hosts, &name).ok().flatten()?;
         Some(KeypadSink::new(keys))
@@ -114,22 +114,23 @@ impl InputSink for KeypadSink {
     }
 }
 
-/// The [`InputHook`](crate::host::input::InputHook) for a keypad matrix: how a
+/// The [`InputHook`](rsemu_core::host::input::InputHook) for a keypad matrix: how a
 /// frontend finds this sink without naming the family.
 #[cfg(feature = "dev-keypad-matrix")]
-pub const HOOK: crate::host::input::InputHook = crate::host::input::InputHook::new(
+pub const HOOK: rsemu_core::host::input::InputHook = rsemu_core::host::input::InputHook::new(
     "keypad.matrix",
-    crate::host::input::InputHook::BUTTONS,
+    rsemu_core::host::input::InputHook::BUTTONS,
     open_hook,
 );
 
 /// [`HOOK`]'s `open`.
 #[cfg(feature = "dev-keypad-matrix")]
 fn open_hook(
-    hosts: &crate::core::hosts::HostObjects,
-) -> Option<alloc::sync::Arc<dyn crate::host::input::InputSink>> {
-    KeypadSink::open(hosts)
-        .map(|s| alloc::sync::Arc::new(s) as alloc::sync::Arc<dyn crate::host::input::InputSink>)
+    hosts: &rsemu_core::hosts::HostObjects,
+) -> Option<alloc::sync::Arc<dyn rsemu_core::host::input::InputSink>> {
+    KeypadSink::open(hosts).map(|s| {
+        alloc::sync::Arc::new(s) as alloc::sync::Arc<dyn rsemu_core::host::input::InputSink>
+    })
 }
 
 #[cfg(all(test, feature = "dev-keypad-matrix"))]

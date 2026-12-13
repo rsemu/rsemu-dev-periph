@@ -1,11 +1,11 @@
 //! `hynitron.cst3xx`, register by register and report by report.
 
 use super::*;
-use crate::core::hosts::HostObjects;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::sync::AtomicU32;
-use crate::core::wire::{Wire, WireSink};
 use alloc::vec::Vec;
+use rsemu_core::hosts::HostObjects;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::sync::AtomicU32;
+use rsemu_core::wire::{Wire, WireSink};
 
 /// A 1 kHz domain: a tick is a millisecond, the default period ten.
 fn dev() -> Cst3xx {

@@ -1,8 +1,8 @@
 use super::*;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
 
 fn dev(state: u8) -> Thd89 {
-    Thd89::new(&Props::new().with("state", crate::core::props::Value::from(u64::from(state))))
+    Thd89::new(&Props::new().with("state", rsemu_core::props::Value::from(u64::from(state))))
         .unwrap()
 }
 

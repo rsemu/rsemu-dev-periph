@@ -28,10 +28,10 @@ use ::core::fmt;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
-use crate::core::error::Result;
-use crate::core::hosts::{HostKind, HostObjects};
-use crate::core::props::Props;
-use crate::core::sync::{LockRank, Mutex};
+use rsemu_core::error::Result;
+use rsemu_core::hosts::{HostKind, HostObjects};
+use rsemu_core::props::Props;
+use rsemu_core::sync::{LockRank, Mutex};
 
 /// The port a receiver and a sensor meet at when the machine file names none.
 pub const DEFAULT_PORT: &str = "dvp0";
@@ -225,7 +225,7 @@ pub const KIND: HostKind = HostKind::rendezvous("dvp");
 ///
 /// # Errors
 ///
-/// [`crate::core::Error::Config`] if the name is already another kind of object.
+/// [`rsemu_core::Error::Config`] if the name is already another kind of object.
 pub fn attach(props: &Props, name: &str) -> Result<Arc<DvpPort>> {
     props.host(KIND, name, DvpPort::new)
 }

@@ -1,5 +1,5 @@
 use super::*;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
 
 fn dev() -> Pca9420 {
     Pca9420::with_bus(None, DEFAULT_ADDRESS)

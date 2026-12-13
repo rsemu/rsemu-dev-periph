@@ -27,11 +27,11 @@ use alloc::sync::Arc;
 use alloc::vec::Vec;
 
 use super::{Image, SharedImage};
-use crate::core::error::Result;
-use crate::core::hosts::{HostKind, HostObjects};
-use crate::core::props::Props;
-use crate::core::record::{Channel, FnSink, InputSink};
-use crate::core::sync::{LockRank, Mutex};
+use rsemu_core::error::Result;
+use rsemu_core::hosts::{HostKind, HostObjects};
+use rsemu_core::props::Props;
+use rsemu_core::record::{Channel, FnSink, InputSink};
+use rsemu_core::sync::{LockRank, Mutex};
 
 /// The scene a sensor opens when the machine file names none.
 pub const DEFAULT_SCENE: &str = "camera";
@@ -104,7 +104,7 @@ impl Scene {
 ///
 /// # Errors
 ///
-/// [`crate::core::Error::Config`] if another kind of object holds the name.
+/// [`rsemu_core::Error::Config`] if another kind of object holds the name.
 pub fn open(hosts: &HostObjects, name: &str) -> Result<Arc<Scene>> {
     hosts.open(KIND, name, Scene::new)
 }

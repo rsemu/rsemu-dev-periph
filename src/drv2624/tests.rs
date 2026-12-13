@@ -1,6 +1,6 @@
 use super::*;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
 use alloc::vec::Vec;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
 
 const ADDR: Address = Address::Seven(DEFAULT_ADDRESS);
 
@@ -52,7 +52,7 @@ fn save(d: &Drv2624) -> Vec<u8> {
 }
 
 fn pin(d: &Drv2624, name: &str) -> WireSource {
-    use crate::core::wire::{Wire, WireId};
+    use rsemu_core::wire::{Wire, WireId};
     let id = WireId(1);
     let source = WireSource::new(Wire::builder().source(id).build_shared(), id);
     d.connect(name, source.clone()).unwrap();

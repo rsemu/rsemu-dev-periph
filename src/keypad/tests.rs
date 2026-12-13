@@ -1,6 +1,6 @@
 use super::*;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::wire::{Pull, Wire, WireIdAllocator};
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::wire::{Pull, Wire, WireIdAllocator};
 
 /// A keypad and the nets around it: one wire per conductor, each with a
 /// pull-up, each carrying an external driver the test can move.
@@ -429,7 +429,7 @@ fn a_reset_settles_a_bouncing_contact_without_lifting_a_thumb() {
 
 #[test]
 fn two_devices_may_share_one_host_keypad_only_if_they_agree_about_it() {
-    let hosts = Arc::new(crate::core::hosts::HostObjects::new());
+    let hosts = Arc::new(rsemu_core::hosts::HostObjects::new());
     let props = |cols: u64| {
         Props::new()
             .with("rows", 4u64)
@@ -447,7 +447,7 @@ fn two_devices_may_share_one_host_keypad_only_if_they_agree_about_it() {
 
 #[test]
 fn a_recorded_movement_is_two_bytes_and_lands_on_the_matrix() {
-    use crate::core::record::InputSink;
+    use rsemu_core::record::InputSink;
     let keys = Arc::new(Keys::new());
     keys.configure(&Geometry {
         rows: 4,

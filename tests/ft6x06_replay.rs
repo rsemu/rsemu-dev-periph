@@ -21,10 +21,10 @@ mod common;
 
 use std::sync::Arc;
 
-use crate::common::machine::{BuildOptions, Machine, catalog};
 use rsemu_core::clock::GlobalTime;
 use rsemu_core::device::ResetKind;
 use rsemu_core::hosts::HostObjects;
+use rsemu_core::machine::{BuildOptions, Machine};
 use rsemu_core::record::{InputLog, Recorder};
 use rsemu_dev_periph::ft6x06::{DEFAULT_TOUCH_PORT, Panel, event, reg, touch};
 
@@ -46,12 +46,12 @@ machine "touch" {
 const SLICE: GlobalTime = GlobalTime::from_nanos(10_000_000);
 
 fn build(hosts: &Arc<HostObjects>) -> Machine {
+    let catalog = common::catalog();
     let mut options = BuildOptions::new()
-        .with_classes(catalog::classes())
-        .with_bindings(catalog::bindings().expect("this build's bindings"));
+        .with_classes(catalog.classes().clone())
+        .with_bindings(catalog.bindings().clone());
     options.realize.hosts = Arc::clone(hosts);
-    let registry = catalog::registry().expect("this build's registry");
-    match crate::common::machine::build("touch.machine", BOARD, &registry, &options) {
+    match rsemu_core::machine::build("touch.machine", BOARD, catalog.registry(), &options) {
         Ok(m) => m,
         Err(e) => panic!("the touch board does not realize: {e}"),
     }
@@ -184,15 +184,15 @@ fn a_recorded_tap_replays_at_the_same_virtual_instant() {
 
 #[test]
 fn a_board_whose_touch_port_has_no_channel_refuses_to_build() {
+    let catalog = common::catalog();
     let recorder = Arc::new(Recorder::recording());
     let hosts = Arc::new(HostObjects::new());
     hosts.seal(Arc::clone(&recorder)).expect("an empty table");
     let mut options = BuildOptions::new()
-        .with_classes(catalog::classes())
-        .with_bindings(catalog::bindings().expect("this build's bindings"));
+        .with_classes(catalog.classes().clone())
+        .with_bindings(catalog.bindings().clone());
     options.realize.hosts = hosts;
-    let registry = catalog::registry().expect("this build's registry");
-    let err = crate::common::machine::build("touch.machine", BOARD, &registry, &options)
+    let err = rsemu_core::machine::build("touch.machine", BOARD, catalog.registry(), &options)
         .expect_err("the touch port has no channel");
     let text = format!("{err}");
     assert!(text.contains("touch:touch"), "the refusal names it: {text}");

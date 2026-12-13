@@ -1,6 +1,6 @@
 use super::*;
-use crate::bus::uart::UartLink;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_bus::uart::UartLink;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
 
 /// A module on end `b`, and the host's end `a`.
 fn linked() -> (Gm65, Arc<LinkEnd>, Arc<UartLink>) {

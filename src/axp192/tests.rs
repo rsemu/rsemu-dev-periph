@@ -1,5 +1,5 @@
 use super::*;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
 
 fn dev(variant: Variant) -> Axp192 {
     Axp192::with_bus(None, variant)
@@ -116,7 +116,7 @@ fn the_adc_reads_the_board_supply_while_enabled() {
 
 #[test]
 fn a_short_and_a_long_press_raise_their_flags_on_irq() {
-    let hosts = crate::core::hosts::HostObjects::new();
+    let hosts = rsemu_core::hosts::HostObjects::new();
     let pmic = pek::open(&hosts, "pek").unwrap();
     pmic.configure(Config::default());
     let d = Axp192 {

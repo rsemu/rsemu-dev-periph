@@ -5,12 +5,12 @@ use alloc::vec::Vec;
 
 use super::dvp::CameraSensor;
 use super::*;
-use crate::bus::i2c::{Ack, Address, Direction};
-use crate::core::device::Device;
-use crate::core::hosts::HostObjects;
-use crate::core::props::Props;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::wire::{Level, Wire, WireId};
+use rsemu_bus::i2c::{Ack, Address, Direction};
+use rsemu_core::device::Device;
+use rsemu_core::hosts::HostObjects;
+use rsemu_core::props::Props;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::wire::{Level, Wire, WireId};
 
 fn sensor(model: &str) -> Sensor {
     Sensor::new(&Props::new().with("model", model)).expect("a model this tree has")

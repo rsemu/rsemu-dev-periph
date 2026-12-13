@@ -3,7 +3,7 @@
 //!
 //! # What it is for
 //!
-//! rsemu carries an I²C bus two ways (`crate::bus::i2c`): as two wired-AND
+//! rsemu carries an I²C bus two ways (`rsemu_bus::i2c`): as two wired-AND
 //! nets that anything can pull low, and as a transactional [`I2cBus`] that
 //! a controller calls once per bus event. A board picks one per bus, and
 //! usually that is the end of it. It stops being the end of it when the two
@@ -25,7 +25,7 @@
 //! chip's transactional bus as that bus's master. Whatever answers there
 //! answers the bit-banging host, and a slave on that bus cannot tell a
 //! wired master from a transactional one — which is the property
-//! `crate::bus::i2c` keeps everywhere else.
+//! `rsemu_bus::i2c` keeps everywhere else.
 //!
 //! ```text
 //!   object gpubus "i2c.bridge" { clock = gpu.blclk, bus = "gpu-i2c" }
@@ -119,10 +119,10 @@
 //!
 //! The face calls the fabric from inside the wire engine's lock, so that
 //! lock takes [`BRIDGE_RANK`] rather than the [`WIRES_RANK`] a device's own
-//! pins take: `crate::bus::i2c`'s ladder puts it under the fabric. The
+//! pins take: `rsemu_bus::i2c`'s ladder puts it under the fabric. The
 //! slaves on the bus are called with the fabric's lock released, as always.
 //!
-//! [`WIRES_RANK`]: crate::bus::i2c::WIRES_RANK
+//! [`WIRES_RANK`]: rsemu_bus::i2c::WIRES_RANK
 //!
 //! # Sources
 //!
@@ -135,16 +135,16 @@ use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::sync::Arc;
 
-use crate::bus::i2c::wires::{SlaveWires, SlaveWiresState, pin as line};
-use crate::bus::i2c::{Ack, Address, BRIDGE_RANK, Direction, I2cBus, I2cSlave, Transaction, buses};
-use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
-use crate::core::error::{Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::sched::LazyHandle;
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{AtomicU64, LockRank, Mutex, Ordering};
-use crate::core::wire::{WireId, WireSource};
-use crate::machine::realize::Instance;
+use rsemu_bus::i2c::wires::{SlaveWires, SlaveWiresState, pin as line};
+use rsemu_bus::i2c::{Ack, Address, BRIDGE_RANK, Direction, I2cBus, I2cSlave, Transaction, buses};
+use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
+use rsemu_core::error::{Error, Result};
+use rsemu_core::machine::realize::Instance;
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::sched::LazyHandle;
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{AtomicU64, LockRank, Mutex, Ordering};
+use rsemu_core::wire::{WireId, WireSource};
 
 /// The class name a machine description writes.
 pub const CLASS_NAME: &str = "i2c.bridge";
@@ -457,7 +457,7 @@ impl Instance for I2cBridge {}
 /// # Errors
 ///
 /// If something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&CLASS)
 }
 
@@ -466,14 +466,14 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// If the name is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(I2cBridge::new(props)?)))
 }
 
 /// The validator's view of this class.
 #[must_use]
-pub fn schema() -> crate::machine::validate::ClassSchema {
-    use crate::machine::validate::{ClassSchema, PortDir, PropSchema};
+pub fn schema() -> rsemu_core::machine::validate::ClassSchema {
+    use rsemu_core::machine::validate::{ClassSchema, PortDir, PropSchema};
     ClassSchema::new(CLASS_NAME)
         .prop(PropSchema::new("bus", ValueKind::Str).required())
         .prop(PropSchema::new("poll", ValueKind::Uint).range(1, u64::MAX))

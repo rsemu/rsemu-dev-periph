@@ -1,6 +1,6 @@
 use super::*;
-use crate::core::props::Props;
-use crate::dev::keypad::Keypad;
+use crate::keypad::Keypad;
+use rsemu_core::props::Props;
 
 fn keypad(layout: &str, cols: u64) -> Keypad {
     Keypad::new(
