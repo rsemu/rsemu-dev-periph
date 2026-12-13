@@ -4,6 +4,7 @@ use rsemu_core::machine::Catalog;
 
 pub(crate) fn catalog() -> Catalog {
     let mut c = Catalog::new();
+    #[cfg(feature = "dev-ft6x06")]
     rsemu_bus::register(&mut c).expect("the test families compose");
     rsemu_dev_periph::register(&mut c).expect("the test families compose");
     c
