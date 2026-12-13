@@ -184,7 +184,7 @@ pub mod keys;
 // module.
 #[allow(unused_variables)]
 pub fn register(c: &mut crate::machine::Catalog) -> crate::core::Result<()> {
-    c.family("dev-periph", |c| {
+    c.versioned_family("dev-periph", crate::VERSION, |c| {
         #[cfg(feature = "dev-i2c-regfile")]
         c.add_classes(
             crate::dev::i2c_regfile::register,
