@@ -16,36 +16,53 @@ browser frontend over all of them.
 
 ## Using it
 
+Add these dependencies to `Cargo.toml`.
+
 ```toml
 [dependencies]
-rsemu-core = { version = "0.2", features = ["std"] }
-rsemu-dev-periph = { version = "0.2", features = ["std"] }
+rsemu-core = "0.2"
+rsemu-dev-periph = { version = "0.2", features = ["dev-i2c-regfile"] }
 ```
 
-A device family is used through `rsemu_core::machine::Catalog`:
+Put this in `src/main.rs` and run `cargo run` to check the registered classes.
 
-```rust,ignore
-let mut catalog = rsemu_core::machine::Catalog::new();
-rsemu_dev_periph::register(&mut catalog)?;
+```rust
+use rsemu_core::machine::Catalog;
+
+fn main() -> rsemu_core::Result<()> {
+    let mut catalog = Catalog::new();
+    rsemu_dev_periph::register(&mut catalog)?;
+    assert!(catalog.registry().get("i2c.regfile").is_some());
+    Ok(())
+}
 ```
 
-Every component is a Cargo feature, with the same name as in `rsemu`. This
-crate's own: `camera-png`, `dev-adp5587`, `dev-ak77xx`, `dev-axp192`, `dev-bq2560x`, `dev-bu21023`, `dev-camera`, `dev-cst3xx`, `dev-ft6x06`, `dev-gm65`, `dev-gt911`, `dev-i2c-bridge` …. A feature that names a component of another rsemu
-crate turns that crate on with it. `std` is a default feature;
-`--no-default-features` is the `no_std + alloc` build.
+Component features include `camera-png`, `dev-adp5587`, `dev-ak77xx`,
+`dev-axp192`, `dev-bq2560x`, `dev-bu21023`, `dev-camera`, `dev-cst3xx`,
+`dev-ft6x06`, `dev-gm65`, `dev-gt911`, `dev-i2c-bridge`.
+The only default feature is `std`. See [Cargo.toml](Cargo.toml) for the full
+feature list. For a `no_std` build with `alloc`, set `default-features = false`
+on both dependencies and keep the component features you need.
 
-Depends on: `rsemu-core`, `rsemu-bus`.
+The rsemu dependencies declared by this crate are `rsemu-core`, `rsemu-bus`.
 
 ## Developing
 
-The rsemu crates are developed side by side, without a Cargo workspace. Clone
-[rsemu-dev](https://github.com/rsemu/rsemu-dev) and run its `clone-all.sh` and
-`gen-patch.py`: they check out every crate next to each other and write a
-`.cargo/config.toml` in the parent directory whose `[patch.crates-io]` points
-each `rsemu-*` dependency at its local checkout.
+Clone [rsemu-dev](https://github.com/rsemu/rsemu-dev) and run these commands
+from its root.
 
-Design rules, provenance rules and commit conventions are rsemu's:
-[CLAUDE.md](https://github.com/rsemu/rsemu/blob/master/CLAUDE.md).
+```sh
+./clone-all.sh
+cd crates/rsemu-dev-periph
+cargo test --all-features
+```
+
+The script checks out the crates side by side and writes
+`crates/.cargo/config.toml`. Run Cargo inside the crate directory to use
+the local dependencies. Each checkout has its own Git history.
+
+See [the project guidelines](https://github.com/rsemu/rsemu/blob/master/CLAUDE.md)
+for design rules, source provenance and commit conventions.
 
 ## License
 
