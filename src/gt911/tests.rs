@@ -242,24 +242,28 @@ fn a_snapshot_round_trips_mid_report() {
     saved.panel().press(42, 43);
     saved.advance_to(PERIOD + 1);
     write(&saved, 0x8040, &[0xaa]);
+    let restored = dev();
+    round_trip(&saved, &restored);
+    assert_eq!(read(&restored, reg::STATUS, 3), [0x81, 0, 42]);
+    assert_eq!(restored.next_event_tick(), saved.next_event_tick());
+}
+
+fn round_trip(saved: &Gt911, restored: &Gt911) {
     let mut shape = MachineShape::new();
     shape.add_device("tp", CLASS_NAME).unwrap();
     let mut w = StateWriter::new(shape);
     {
         let mut chunk = w.chunk("tp", CLASS_NAME, STATE_VERSION).unwrap();
-        Device::save(&saved, &mut chunk).unwrap();
+        Device::save(saved, &mut chunk).unwrap();
     }
     let bytes = w.to_vec().unwrap();
-    let restored = dev();
     let reader = StateReader::new(&bytes).unwrap();
     let chunk = reader
         .load("tp", CLASS_NAME, STATE_VERSION, &Migrations::new())
         .unwrap();
-    Device::load(&restored, &mut chunk.reader()).unwrap();
+    Device::load(restored, &mut chunk.reader()).unwrap();
     let held = saved.panel().state.lock().clone();
     assert_eq!(held, *restored.panel().state.lock());
-    assert_eq!(read(&restored, reg::STATUS, 3), [0x81, 0, 42]);
-    assert_eq!(restored.next_event_tick(), saved.next_event_tick());
 }
 
 #[test]
@@ -269,4 +273,88 @@ fn a_debug_peek_moves_nothing() {
     assert_eq!(d.panel().peek(), b'9');
     assert_eq!(d.panel().peek(), b'9', "the pointer stays");
     assert_eq!(d.panel().register(0x8141), b'1');
+}
+
+#[test]
+fn factory_interrupt_mode_sets_polarity_and_checksum() {
+    for mode in 0..=3u64 {
+        let d = Gt911::new(
+            &Props::new()
+                .with("int-mode", mode)
+                .with("clock-hz", 1000u64),
+        )
+        .unwrap();
+        let idle = Level::from_bool(matches!(mode, 1 | 2));
+        let pin = watch(&d);
+        assert_eq!(d.panel().int_level(), idle);
+        let block = read(&d, reg::CONFIG_VERSION, CONFIG_LEN);
+        assert_eq!(block[6], mode as u8);
+        assert_eq!(
+            checksum(block.as_slice().try_into().unwrap()),
+            block[CONFIG_LEN - 2]
+        );
+        d.panel().press(20, 30);
+        d.advance_to(PERIOD);
+        assert_ne!(*pin.level.lock(), Some(idle));
+        write(&d, reg::STATUS, &[0]);
+        d.advance_to(PERIOD + PERIOD / 2);
+        assert_eq!(*pin.level.lock(), Some(idle));
+    }
+    assert!(Gt911::new(&Props::new().with("int-mode", 4u64)).is_err());
+}
+
+fn reset_pin(d: &Gt911, level: Level) {
+    let id = WireId(2);
+    let pin = d.sink("rstn", &[id]).unwrap();
+    pin.sink.set_level(id, pin.line, level);
+}
+
+#[test]
+fn rstn_cancels_a_report_and_holds_off_i2c_across_restore() {
+    let saved = dev();
+    saved.panel().press(42, 43);
+    saved.advance_to(PERIOD);
+    assert_eq!(saved.panel().int_level(), Level::Low);
+    assert_eq!(
+        saved
+            .panel()
+            .address(Address::Seven(0x5d), Direction::Write),
+        Ack::Ack
+    );
+    saved.panel().write(0x80);
+    reset_pin(&saved, Level::Low);
+    assert_eq!(saved.panel().int_level(), Level::High);
+    assert_eq!(saved.panel().register(reg::STATUS), 0);
+    assert_eq!(saved.panel().write(0x40), Ack::Nack);
+    assert_eq!(saved.next_event_tick(), None);
+    let d = dev();
+    round_trip(&saved, &d);
+    d.reset(ResetKind::Warm);
+    d.advance_to(2 * PERIOD);
+    assert_eq!(
+        d.panel().address(Address::Seven(0x5d), Direction::Read),
+        Ack::Nack
+    );
+    assert_eq!(d.next_event_tick(), None);
+    reset_pin(&d, Level::High);
+    assert_eq!(d.next_event_tick(), Some(3 * PERIOD));
+    d.advance_to(3 * PERIOD);
+    reset_pin(&d, Level::High);
+    assert_eq!(read(&d, reg::STATUS, 4), [0x81, 0, 42, 0]);
+    assert_eq!(d.panel().int_level(), Level::Low);
+}
+
+#[test]
+fn rstn_wakes_screen_off_but_drops_taps_during_reset() {
+    let d = dev();
+    write(&d, reg::COMMAND, &[5]);
+    reset_pin(&d, Level::Low);
+    d.panel().press(1, 2);
+    d.panel().release();
+    reset_pin(&d, Level::High);
+    assert_eq!(read(&d, reg::COMMAND, 1), [0]);
+    assert_eq!(d.next_event_tick(), None);
+    d.panel().press(7, 8);
+    d.advance_to(PERIOD);
+    assert_eq!(read(&d, reg::STATUS, 3), [0x81, 0, 7]);
 }

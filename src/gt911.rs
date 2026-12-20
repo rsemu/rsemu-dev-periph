@@ -45,7 +45,15 @@
 //! `Refresh_Rate` bits 3:0 (`0x8056`, a report period of 5 + N ms). Every
 //! other byte is storage. The board's configuration is the part's factory
 //! one: `Config_Version` `'A'`, the `width` × `height` span, five points,
-//! falling-edge `INT`, a 10 ms period, its checksum, and the rest zero.
+//! `int-mode` (falling edge by default), a 10 ms period, its checksum,
+//! and the rest zero.
+//!
+//! # Reset
+//!
+//! The optional active-low `rstn` input (datasheet pin 22, /RSTB) cancels
+//! the current transaction and report, returns INT to its factory idle
+//! level and holds off I²C and scans. On release, fingers still touching
+//! the panel are reported at the next scan. The board fixes the address.
 //!
 //! # Reports
 //!
@@ -125,7 +133,7 @@ use rsemu_core::props::{Props, ValueKind};
 use rsemu_core::sched::{AccessKind, LazyHandle};
 use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
 use rsemu_core::sync::{AtomicU64, LockRank, Mutex, Ordering};
-use rsemu_core::wire::{Level, WireId, WireSource};
+use rsemu_core::wire::{Level, WireId, WireSink, WireSource};
 
 /// The class name a machine description writes.
 pub const CLASS_NAME: &str = "goodix.gt911";
@@ -135,6 +143,9 @@ const STATE_VERSION: u32 = 1;
 
 /// The interrupt output.
 pub const INT_PIN: &str = "int";
+
+/// Active-low reset input.
+pub const RESET_PIN: &str = "rstn";
 
 /// The host touch port a panel opens when the machine file names none.
 pub const DEFAULT_TOUCH_PORT: &str = "touch";
@@ -190,6 +201,7 @@ const NO_EVENT: u64 = u64::MAX;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Config {
     address: u8,
+    int_mode: u8,
     width: u16,
     height: u16,
     swap_xy: bool,
@@ -205,6 +217,7 @@ impl Default for Config {
     fn default() -> Config {
         Config {
             address: DEFAULT_ADDRESS,
+            int_mode: 1,
             width: 480,
             height: 800,
             swap_xy: false,
@@ -229,8 +242,7 @@ impl Config {
         b[at(reg::Y_OUTPUT_MAX)..at(reg::Y_OUTPUT_MAX) + 2]
             .copy_from_slice(&self.height.to_le_bytes());
         b[at(reg::TOUCH_NUMBER)] = POINTS as u8;
-        // Falling-edge `INT`.
-        b[at(reg::MODULE_SWITCH1)] = 0x01;
+        b[at(reg::MODULE_SWITCH1)] = self.int_mode;
         // 5 + 5 ms.
         b[at(reg::REFRESH_RATE)] = 0x05;
         b[at(reg::CONFIG_CHKSUM)] = checksum(&b);
@@ -301,6 +313,7 @@ struct State {
     next_scan: u64,
     /// Screen off (`Command` = 5).
     sleeping: bool,
+    reset: bool,
 }
 
 impl State {
@@ -320,6 +333,7 @@ impl State {
             pulse_until: 0,
             next_scan: 0,
             sleeping: false,
+            reset: false,
         };
         s.reset_registers();
         s
@@ -374,7 +388,8 @@ impl State {
     }
 
     fn active(&self) -> bool {
-        !self.sleeping
+        !self.reset
+            && !self.sleeping
             && (0..POINTS)
                 .any(|i| self.contacts[i].down || self.contacts[i].latched || self.reported[i])
     }
@@ -662,6 +677,37 @@ impl Panel {
         }
     }
 
+    /// A machine reset preserves the external pin level.
+    fn reset(&self, pin: Option<bool>, wires: &SlaveWires) {
+        let high = {
+            let mut s = self.state.lock();
+            if let Some(held) = pin {
+                if s.reset == held {
+                    return;
+                }
+                s.reset = held;
+            }
+            s.reset_registers();
+            s.ptr = 0;
+            s.select = 0;
+            s.reported = [false; POINTS];
+            for c in &mut s.contacts {
+                c.latched = false;
+            }
+            s.pulse_until = 0;
+            s.next_scan = 0;
+            s.wake();
+            self.publish(&s);
+            s.int_high
+        };
+        wires.reset();
+        self.drive(high);
+        let handle = self.lazy.lock().clone();
+        if let Some(handle) = handle {
+            handle.event_moved();
+        }
+    }
+
     /// After a register write: publish, and drive a level `INT` that moved.
     fn after_write(&self, s: &State) -> bool {
         self.publish(s);
@@ -669,10 +715,23 @@ impl Panel {
     }
 }
 
+#[derive(Debug)]
+struct ResetInput {
+    panel: Arc<Panel>,
+    wires: Arc<SlaveWires>,
+}
+
+impl WireSink for ResetInput {
+    fn set_level(&self, _src: WireId, _line: u32, level: Level) {
+        self.panel.sync();
+        self.panel.reset(Some(level.is_low()), &self.wires);
+    }
+}
+
 impl I2cSlave for Panel {
     fn address(&self, address: Address, dir: Direction) -> Ack {
         let mut s = self.state.lock();
-        if address != Address::Seven(s.cfg.address) {
+        if s.reset || address != Address::Seven(s.cfg.address) {
             return Ack::Nack;
         }
         s.select = if dir == Direction::Write { 2 } else { 0 };
@@ -682,6 +741,9 @@ impl I2cSlave for Panel {
     fn write(&self, byte: u8) -> Ack {
         let high = {
             let mut s = self.state.lock();
+            if s.reset {
+                return Ack::Nack;
+            }
             match s.select {
                 2 => {
                     s.ptr = u16::from(byte) << 8;
@@ -707,12 +769,18 @@ impl I2cSlave for Panel {
 
     fn read(&self) -> u8 {
         let s = self.state.lock();
-        s.read_register(s.ptr)
+        if s.reset {
+            0xff
+        } else {
+            s.read_register(s.ptr)
+        }
     }
 
     fn read_ack(&self, _ack: Ack) {
         let mut s = self.state.lock();
-        s.ptr = s.ptr.wrapping_add(1);
+        if !s.reset {
+            s.ptr = s.ptr.wrapping_add(1);
+        }
     }
 
     fn stop(&self) {
@@ -853,6 +921,7 @@ impl Gt911 {
         let mut r = props.reader();
         let bus_name = r.optional_str("bus")?.map(String::from);
         let address = r.or_range("address", u64::from(DEFAULT_ADDRESS), 0..=0x7f)? as u8;
+        let int_mode = r.or_range("int-mode", 1u64, 0..=3)? as u8;
         let width = r.or_range("width", 480u64, 1..=MAX_SPAN)? as u16;
         let height = r.or_range("height", 800u64, 1..=MAX_SPAN)? as u16;
         let swap_xy = r.or("swap-xy", false)?;
@@ -868,6 +937,7 @@ impl Gt911 {
         let panel = touch::attach(props, &port)?;
         panel.configure(Config {
             address,
+            int_mode,
             width,
             height,
             swap_xy,
@@ -917,6 +987,12 @@ pub static CLASS: DeviceClass = DeviceClass {
             kind: ValueKind::Uint,
             required: false,
             summary: "its seven-bit address: 0x5d (default, 0xBA/0xBB) or 0x14 (0x28/0x29)",
+        },
+        PropertySpec {
+            name: "int-mode",
+            kind: ValueKind::Uint,
+            required: false,
+            summary: "factory INT mode, 0 rising, 1 falling (default), 2 low level, 3 high level",
         },
         PropertySpec {
             name: "width",
@@ -995,25 +1071,7 @@ impl Device for Gt911 {
     }
 
     fn reset(&self, _kind: ResetKind) {
-        let high = {
-            let mut s = self.panel.state.lock();
-            // Fingers stay where the person put them; what was reported, the
-            // committed configuration and screen-off are gone.
-            s.reset_registers();
-            s.ptr = 0;
-            s.select = 0;
-            s.reported = [false; POINTS];
-            for c in &mut s.contacts {
-                c.latched = false;
-            }
-            s.pulse_until = 0;
-            s.next_scan = 0;
-            s.wake();
-            self.panel.publish(&s);
-            s.int_high
-        };
-        self.panel.drive(high);
-        self.wires.reset();
+        self.panel.reset(None, &self.wires);
     }
 
     fn save(&self, w: &mut ChunkWriter<'_>) -> Result<()> {
@@ -1023,7 +1081,9 @@ impl Device for Gt911 {
         w.write_all(&s.active)?;
         w.write_all(&s.coord)?;
         w.write_u16(s.ptr)?;
-        w.write_u8(s.select)?;
+        // The old pointer count is 0..=2, so bit 7 is clear in every
+        // snapshot from before the optional reset input.
+        w.write_u8(s.select | (u8::from(s.reset) << 7))?;
         w.write_u64(s.ticks)?;
         for c in &s.contacts {
             w.write_bool(c.down)?;
@@ -1051,7 +1111,9 @@ impl Device for Gt911 {
         let mut coord = [0u8; COORD_LEN];
         coord.copy_from_slice(r.take(COORD_LEN)?);
         let ptr = r.read_u16()?;
-        let select = r.read_u8()?;
+        let flags = r.read_u8()?;
+        let reset = flags & 0x80 != 0;
+        let select = flags & 0x7f;
         if select > 2 {
             return Err(Error::State(String::from(
                 "a GT911 snapshot more than two pointer bytes into a write",
@@ -1082,6 +1144,7 @@ impl Device for Gt911 {
             s.coord = coord;
             s.ptr = ptr;
             s.select = select;
+            s.reset = reset;
             s.ticks = ticks;
             s.contacts = contacts;
             s.reported = reported;
@@ -1099,6 +1162,13 @@ impl Device for Gt911 {
 
     fn sink(&self, port: &str, sources: &[WireId]) -> Option<SinkPin> {
         match port {
+            RESET_PIN => Some(SinkPin {
+                sink: Arc::new(ResetInput {
+                    panel: Arc::clone(&self.panel),
+                    wires: Arc::clone(&self.wires),
+                }),
+                line: 0,
+            }),
             line::SCL_NAME => Some(SinkPin {
                 sink: self.wires.sink(line::SCL, sources),
                 line: line::SCL,
@@ -1190,6 +1260,7 @@ pub fn schema() -> rsemu_core::machine::validate::ClassSchema {
     ClassSchema::new(CLASS_NAME)
         .prop(PropSchema::new("bus", ValueKind::Str))
         .prop(PropSchema::new("address", ValueKind::Uint).range(0, 0x7f))
+        .prop(PropSchema::new("int-mode", ValueKind::Uint).range(0, 3))
         .prop(PropSchema::new("width", ValueKind::Uint).range(1, MAX_SPAN))
         .prop(PropSchema::new("height", ValueKind::Uint).range(1, MAX_SPAN))
         .prop(PropSchema::new("swap-xy", ValueKind::Bool))
@@ -1201,6 +1272,7 @@ pub fn schema() -> rsemu_core::machine::validate::ClassSchema {
         .prop(PropSchema::new("size", ValueKind::Uint).range(0, 0xffff))
         .prop(PropSchema::new("touch", ValueKind::Str))
         .port(INT_PIN, PortDir::Out)
+        .port(RESET_PIN, PortDir::In)
         .port(line::SCL_NAME, PortDir::InOut)
         .port(line::SDA_NAME, PortDir::InOut)
 }

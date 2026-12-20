@@ -45,6 +45,9 @@ When wiring a board, these details affect what its firmware observes.
 
 - A `goodix.gt911` lift reports zero contacts after the last finger leaves.
   The last coordinates remain readable until the next contact or reset.
+  Wire the optional active-low reset to `rstn`. Use `int-mode = 0` for a
+  rising-edge interrupt or leave it at 1 for a falling edge. The `address`
+  property selects the I²C address independently of reset.
 - A `camera.sensor` with `model = "ov2640"` starts in the sensor bank.
   Firmware can read the product ID at `0x0A` and `0x0B` before writing the
   bank selector at `0xFF`.
