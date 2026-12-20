@@ -83,6 +83,46 @@ Set `swap-xy = true` to exchange the axes before calibration. Reverse an
 endpoint pair to mirror that axis. The model assumes an ideal reference
 with instantaneous settling and no analog noise.
 
+### ST8034 smartcard interface
+
+Enable `dev-st8034` for `st.st8034`. Give the microcontroller USART and
+the card separate UART links. In this STM32 example `gpioc`, `gpiog`
+and the card device `se` belong to the board. The card uses end B of
+the link named `contact` and responds to the rising edge of `rst`.
+
+```text
+osc slot_tick = 10000000 Hz
+object usart2 "st.usart" {
+  clock = slot_tick, timing = "brr", link = "reader", smartcard-echo = true
+}
+object slot "st.st8034" {
+  clock = slot_tick, clock-hz = 10000000, clkin-hz = 4000000
+  variant = "st8034hn", link = "reader", card = "contact"
+}
+wire gpioc.p5 -> slot.cmdvccn { pull = "up" }
+wire gpiog.p10 -> slot.rstin { pull = "down" }
+wire slot.offn -> gpioc.in2 { pull = "up" }
+wire slot.rst -> se.rst-pin { pull = "down" }
+```
+
+A card is present at startup unless `present = false`. Drive `presn` low
+or `pres` high for insertion. A falling `cmdvccn` starts activation. The
+`vcc`, `io-enable`, `clk` and `rst` outputs follow the contact sequence.
+Raise `fault` to simulate a session fault. Removal or a fault stops traffic
+and brings the contacts down in reverse order. Raise `cmdvccn` before retrying.
+
+With a physical clock wire, omit `clkin-hz` and connect `clkin`. On the HN,
+`clkdiv1` and `clkdiv2` select ÷8, ÷4, ÷1 and ÷2 for 00, 01, 10 and 11.
+The default is undivided. `vcc-sel1` low selects 1.8 V. Otherwise
+`vcc-sel2` (also `vcc-sel`) selects 3 V low or 5 V high. The HN relays
+`aux1uc` to `aux1` and `aux2uc` to `aux2` in either direction. Use pull-ups
+on both ends. With `variant = "st8034at"`, `clkdiv` high halves the clock.
+The AT selects 5 V after at least 30 ms of high `cmdvccn` and 3 V otherwise.
+
+The bridge handles whole characters. The USART supplies timing and echo,
+and the card supplies its ATR and protocol. Analog supply behavior and
+fault detection thresholds are outside the model.
+
 ## Developing
 
 Clone [rsemu-dev](https://github.com/rsemu/rsemu-dev) and run these commands

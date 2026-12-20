@@ -104,6 +104,9 @@ pub mod rotary;
 #[cfg(feature = "dev-gm65")]
 #[cfg_attr(docsrs, doc(cfg(feature = "dev-gm65")))]
 pub mod gm65;
+#[cfg(feature = "dev-st8034")]
+#[cfg_attr(docsrs, doc(cfg(feature = "dev-st8034")))]
+pub mod st8034;
 
 #[cfg(feature = "dev-i2c-regfile")]
 #[cfg_attr(docsrs, doc(cfg(feature = "dev-i2c-regfile")))]
@@ -258,6 +261,12 @@ pub fn register(c: &mut rsemu_core::machine::Catalog) -> rsemu_core::Result<()> 
             crate::gm65::register,
             crate::gm65::bind,
             [crate::gm65::schema()],
+        )?;
+        #[cfg(feature = "dev-st8034")]
+        c.add_classes(
+            crate::st8034::register,
+            crate::st8034::bind,
+            [crate::st8034::schema()],
         )?;
         #[cfg(feature = "dev-axp192")]
         c.add_classes(

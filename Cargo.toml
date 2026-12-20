@@ -158,6 +158,9 @@ dev-ft6x06 = ["dep:rsemu-bus", "rsemu-bus/bus-i2c"]
 # scan a PSBT QR deterministically. `no_std + alloc`, no dependencies.
 dev-gm65 = ["dep:rsemu-bus", "rsemu-bus/bus-uart"]
 
+# ST8034HN/AT digital smartcard activation, clock and two UART links.
+dev-st8034 = ["dep:rsemu-bus", "rsemu-bus/bus-uart"]
+
 # The Goodix GT911 five-point capacitive touch controller (src/dev/gt911.rs),
 # `goodix.gt911`, on I2C at 0x5D: 16-bit register addresses, the product ID
 # "911" and firmware version, the configuration block (0x8047-0x8100) that only
