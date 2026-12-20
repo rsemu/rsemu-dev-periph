@@ -27,7 +27,7 @@
 //! write and its two-phase write followed by a two-phase read, which is all a
 //! driver issues (OmniVision, *SCCB Functional Specification* 2.2, §3.2). A
 //! read-only register keeps its value when written. A model's page-select
-//! register is in every page and reads back the page.
+//! register is in every page. Only its page bits select a bank.
 
 use ::core::fmt;
 use alloc::boxed::Box;
@@ -37,7 +37,7 @@ use alloc::vec::Vec;
 
 use super::dvp::{self, CameraSensor, DvpFrame, DvpPort, DvpTiming};
 use super::scene::{self, DEFAULT_SCENE, Scene};
-use super::{Image, Model, Render, SharedImage};
+use super::{Image, Model, Render, SharedImage, ov2640};
 use rsemu_bus::i2c::wires::{SlaveWires, SlaveWiresState, pin as line};
 use rsemu_bus::i2c::{Ack, Address, Direction, I2cBus, I2cSlave, buses};
 use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
@@ -70,7 +70,7 @@ const LINE_RESETB: u32 = 1;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Regs {
     pub(crate) pages: Vec<[u8; 256]>,
-    /// The page selected, as the page-select register reads.
+    /// The page-select register byte, including any bits outside the page mask.
     pub(crate) page: u8,
 }
 
@@ -137,10 +137,12 @@ impl fmt::Debug for Spec {
 
 impl Spec {
     /// The page register `reg` really lives in when `page` is selected.
-    fn page_of(&self, page: usize, reg: u8) -> usize {
+    fn page_of(&self, selector: u8, reg: u8) -> usize {
         match self.shared_from {
             Some(from) if reg >= from => 0,
-            _ => page,
+            _ => self
+                .page_select
+                .map_or(0, |(_, mask)| usize::from(selector & mask)),
         }
     }
 
@@ -154,7 +156,12 @@ impl Spec {
             let shift = 8 * (n - 1 - k);
             pages[page][usize::from(reg)] = (chip_id >> shift) as u8;
         }
-        Regs { pages, page: 0 }
+        let page = if self.model == Model::Ov2640 {
+            ov2640::RA_DLMT_RESET
+        } else {
+            0
+        };
+        Regs { pages, page }
     }
 }
 
@@ -232,7 +239,7 @@ impl Core {
         let reg = s.ptr;
         s.ptr = s.ptr.wrapping_add(1);
         s.generation = s.generation.wrapping_add(1);
-        let page = self.spec.page_of(usize::from(s.regs.page), reg);
+        let page = self.spec.page_of(s.regs.page, reg);
         if (self.spec.soft_reset)(page, reg, value) {
             self.reset_registers(s);
             return;
@@ -241,12 +248,17 @@ impl Core {
             && reg == sel
         {
             let p = value & mask;
-            s.regs.page = if usize::from(p) < self.spec.pages {
+            s.regs.page = if self.spec.model == Model::Ov2640 {
+                value
+            } else if usize::from(p) < self.spec.pages {
                 p
             } else {
                 0
             };
             return;
+        }
+        if self.spec.model == Model::Ov2640 && ov2640::resets_selector(page, reg, value) {
+            s.regs.page = ov2640::RA_DLMT_RESET;
         }
         if (self.spec.read_only)(page, reg) || self.spec.id_regs.contains(&(page, reg)) {
             return;
@@ -262,14 +274,17 @@ impl Core {
         {
             return s.regs.page;
         }
-        s.regs
-            .r(self.spec.page_of(usize::from(s.regs.page), reg), reg)
+        s.regs.r(self.spec.page_of(s.regs.page, reg), reg)
     }
 
     /// Register `reg` of page `page`, as a debugger sees it.
     #[must_use]
     pub fn register(&self, page: usize, reg: u8) -> u8 {
-        self.state.lock().regs.r(page, reg)
+        let s = self.state.lock();
+        if self.spec.page_select.is_some_and(|(sel, _)| reg == sel) {
+            return s.regs.page;
+        }
+        s.regs.r(page, reg)
     }
 
     /// What the part's registers decode to, as `(render, streaming)`.

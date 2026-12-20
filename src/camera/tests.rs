@@ -43,9 +43,6 @@ fn read(s: &Sensor, reg: u8) -> u8 {
 fn every_model_reports_its_chip_id() {
     let ov = |m: &str| {
         let s = sensor(m);
-        if m == "ov2640" {
-            write(&s, &[0xff, 0x01]);
-        }
         (
             u16::from(read(&s, 0x0a)) << 8 | u16::from(read(&s, 0x0b)),
             read(&s, 0x1c),
@@ -88,6 +85,41 @@ fn every_model_reports_its_chip_id() {
         (0x21, 0x55),
         "the datasheet's ID"
     );
+}
+
+#[test]
+fn ov2640_resets_to_the_sensor_bank_and_retains_the_whole_selector() {
+    let s = Sensor::new(
+        &Props::new()
+            .with("model", "ov2640")
+            .with("chip-id", 0x2642u64),
+    )
+    .unwrap();
+    // MaixPy probes the ID before it writes RA_DLMT (rsemu/rsemu#306).
+    let probe = || {
+        assert_eq!([read(&s, 0x0a), read(&s, 0x0b)], [0x26, 0x42]);
+        assert_eq!(read(&s, 0xff), 0x7f);
+    };
+    probe();
+    write(&s, &[0xff, 0xa4]);
+    assert_eq!(read(&s, 0xff), 0xa4);
+    assert_eq!(s.core().register(1, 0xff), 0xa4);
+    assert_eq!(read(&s, 0x05), 1, "DSP bypass");
+    write(&s, &[0xe0, 0x04]); // DVP reset leaves the SCCB bank alone.
+    assert_eq!(read(&s, 0xff), 0xa4);
+    write(&s, &[0xe0, 0x20]); // SCCB reset
+    probe();
+
+    write(&s, &[0xff, 0x81]);
+    assert_eq!(read(&s, 0xff), 0x81);
+    write(&s, &[0x12, 0x80]); // COM7.SRST
+    probe();
+    let rst = s.sink(sensor::RESETB_PIN, &[WireId(1)]).unwrap();
+    rst.sink.set_level(WireId(1), rst.line, Level::High);
+    write(&s, &[0xff, 0]);
+    rst.sink.set_level(WireId(1), rst.line, Level::Low);
+    rst.sink.set_level(WireId(1), rst.line, Level::High);
+    probe();
 }
 
 #[test]

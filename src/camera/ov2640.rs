@@ -33,6 +33,16 @@ use super::{Bayer, Model, PixelFormat, Render, YuvOrder};
 const DSP: usize = 0;
 const SENSOR: usize = 1;
 
+/// Table 12 (`RA_DLMT`, bank select clarified in v1.8). Bit 0 selects
+/// the sensor bank at reset. Keep all eight bits for SCCB readback.
+pub(super) const RA_DLMT_RESET: u8 = 0x7f;
+
+/// Of the DSP's independent RESET controls, only bit 5 resets SCCB.
+/// Model that as resetting its bank latch, leaving the image settings alone.
+pub(super) fn resets_selector(page: usize, reg: u8, value: u8) -> bool {
+    page == DSP && reg == 0xe0 && value & 0x20 != 0
+}
+
 pub(super) static SPEC: Spec = Spec {
     model: Model::Ov2640,
     address: 0x30,
