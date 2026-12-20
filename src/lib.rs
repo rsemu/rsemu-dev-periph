@@ -30,6 +30,10 @@ pub mod axp192;
 #[cfg_attr(docsrs, doc(cfg(feature = "dev-bq2560x")))]
 pub mod bq2560x;
 
+#[cfg(feature = "dev-bq27520")]
+#[cfg_attr(docsrs, doc(cfg(feature = "dev-bq27520")))]
+pub mod bq27520;
+
 #[cfg(feature = "dev-bu21023")]
 #[cfg_attr(docsrs, doc(cfg(feature = "dev-bu21023")))]
 pub mod bu21023;
@@ -232,6 +236,12 @@ pub fn register(c: &mut rsemu_core::machine::Catalog) -> rsemu_core::Result<()> 
             crate::bq2560x::register,
             crate::bq2560x::bind,
             [crate::bq2560x::schema()],
+        )?;
+        #[cfg(feature = "dev-bq27520")]
+        c.add_classes(
+            crate::bq27520::register,
+            crate::bq27520::bind,
+            [crate::bq27520::schema()],
         )?;
         #[cfg(feature = "dev-gm65")]
         c.add_classes(

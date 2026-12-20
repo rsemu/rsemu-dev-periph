@@ -87,6 +87,10 @@ dev-axp192 = ["dep:rsemu-bus", "rsemu-bus/bus-i2c"]
 # dependencies beyond the I2C bus.
 dev-bq2560x = ["dep:rsemu-bus", "rsemu-bus/bus-i2c"]
 
+# TI BQ27520-G4 fuel gauge on I2C. Optional clocked current integration,
+# low-battery output and SOC interrupts. No cell chemistry model.
+dev-bq27520 = ["dep:rsemu-bus", "rsemu-bus/bus-i2c"]
+
 # A ROHM BU21023-class resistive touch controller on I2C (src/dev/bu21023.rs,
 # `rohm.bu21023`): the register file, the firmware download and start-up
 # handshake, and one active-low interrupt per sample, fed by the host pointer.
