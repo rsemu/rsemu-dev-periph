@@ -48,16 +48,16 @@
 //! 2.75 pixels wide comes out as an irregular mix of 2- and 3-pixel modules
 //! no decoder reads. The arithmetic is integer fixed point throughout. The
 //! sensor then applies mirror and flip, and emits YUV 4:2:2 in any of its
-//! four byte orders, RGB565, Y8, or 8/10-bit Bayer RAW, using ITU-R
-//! BT.601's integer studio-swing equations for the
-//! luma and chroma (Recommendation BT.601-7, §2.5.1, the 8-bit coefficients
+//! four byte orders, RGB565, Y8, full-range monochrome or 8/10-bit Bayer RAW.
+//! The SC031GS preserves full-range greyscale values. YUV and Y8 use
+//! ITU-R BT.601's integer studio-swing equations for luma and chroma (Recommendation BT.601-7, §2.5.1, the 8-bit coefficients
 //! rounded as written there). The OV2640's `IMAGE_MODE.JPEG` encodes
 //! these same 4:2:2 samples as baseline JPEG, with an integer DCT and the
 //! DSP's `QS` register setting the quantisation. A host JPEG passes through
 //! byte for byte. A sensor in raw or YUV mode sees a JPEG scene as mid-grey
 //! because there is no decoder here.
 //!
-//! [`Image::from_png`] (feature `camera-png`) loads a still PNG through the
+//! `Image::from_png` (feature `camera-png`) loads a still PNG through the
 //! permitted `oxideav-png`, so a test or a front end can put a QR code
 //! rendered to a PNG in front of the lens.
 //!
@@ -94,6 +94,7 @@ mod gc2145;
 mod ov2640;
 mod ov7740;
 mod ovm7690;
+mod sc031gs;
 
 pub use dvp::{CameraSensor, DvpFrame, DvpTiming};
 pub use sensor::{CLASS, CLASS_NAME, Sensor};
@@ -120,10 +121,14 @@ pub enum Model {
     Gc0328,
     /// GalaxyCore GC2145, 1600×1200 (Krux on the Yahboom and WonderMV).
     Gc2145,
+    /// SmartSens SC031GS, a VGA monochrome global-shutter sensor.
+    Sc031gs,
 }
 
 impl Model {
-    /// Every model, in declaration order.
+    /// The original six sensors with one-byte register addresses.
+    /// The array length is retained for compatibility. See [`Model::all`]
+    /// for the current list of models.
     pub const ALL: [Model; 6] = [
         Model::Ovm7690,
         Model::Ov7740,
@@ -132,6 +137,36 @@ impl Model {
         Model::Gc0328,
         Model::Gc2145,
     ];
+
+    /// Every model in declaration order, including sensors with two-byte
+    /// register addresses.
+    #[must_use]
+    pub const fn all() -> &'static [Self] {
+        &[
+            Self::Ovm7690,
+            Self::Ov7740,
+            Self::Ov2640,
+            Self::Gc0308,
+            Self::Gc0328,
+            Self::Gc2145,
+            Self::Sc031gs,
+        ]
+    }
+
+    /// All model names the machine schema accepts, in declaration order.
+    #[must_use]
+    pub const fn names() -> &'static [&'static str] {
+        const NAMES: &[&str] = &[
+            Model::Ovm7690.name(),
+            Model::Ov7740.name(),
+            Model::Ov2640.name(),
+            Model::Gc0308.name(),
+            Model::Gc0328.name(),
+            Model::Gc2145.name(),
+            Model::Sc031gs.name(),
+        ];
+        NAMES
+    }
 
     /// The name a machine file writes for `model`.
     #[must_use]
@@ -143,6 +178,7 @@ impl Model {
             Model::Gc0308 => "gc0308",
             Model::Gc0328 => "gc0328",
             Model::Gc2145 => "gc2145",
+            Model::Sc031gs => "sc031gs",
         }
     }
 
@@ -152,13 +188,14 @@ impl Model {
     ///
     /// [`Error::Property`] naming the models there are.
     pub fn parse(name: &str) -> Result<Model> {
-        Model::ALL
-            .into_iter()
+        Model::all()
+            .iter()
+            .copied()
             .find(|m| m.name() == name)
             .ok_or_else(|| {
                 Error::Property(alloc::format!(
                     "model: `{name}` is not a sensor this tree models: one of {}",
-                    MODEL_NAMES.join(", ")
+                    Model::names().join(", ")
                 ))
             })
     }
@@ -184,11 +221,12 @@ impl Model {
             Model::Gc0308 => &gc0308::SPEC,
             Model::Gc0328 => &gc0328::SPEC,
             Model::Gc2145 => &gc2145::SPEC,
+            Model::Sc031gs => &sc031gs::SPEC,
         }
     }
 }
 
-/// The names [`Model::parse`] accepts, for the schema.
+/// The names in [`Model::ALL`]. See [`Model::names`] for the full schema.
 pub const MODEL_NAMES: [&str; 6] = ["ovm7690", "ov7740", "ov2640", "gc0308", "gc0328", "gc2145"];
 
 // ---------------------------------------------------------------------------
@@ -242,6 +280,8 @@ pub enum PixelFormat {
     Raw10(Bayer),
     /// A baseline 4:2:2 JPEG, or the host's JPEG passed through.
     Jpeg,
+    /// Full-range, monochrome samples with one byte per pixel.
+    Mono8,
 }
 
 impl PixelFormat {
@@ -763,6 +803,15 @@ pub fn render(image: Option<&Image>, r: &Render) -> Vec<Vec<u16>> {
                     } else {
                         line.extend([u16::from(hi), u16::from(lo)]);
                     }
+                }
+            }
+            PixelFormat::Mono8 => {
+                for x in 0..w {
+                    let (r, g, b) = pixel(x, y);
+                    // Full-range grayscale. The coefficients sum to 256,
+                    // so a gray scene retains every original code value.
+                    let sum = 77 * u32::from(r) + 150 * u32::from(g) + 29 * u32::from(b);
+                    line.push(((sum + 128) >> 8) as u16);
                 }
             }
             PixelFormat::Y8 => {

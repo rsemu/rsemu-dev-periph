@@ -51,6 +51,21 @@ When wiring a board, these details affect what its firmware observes.
 - A `camera.sensor` with `model = "ov2640"` starts in the sensor bank.
   Firmware can read the product ID at `0x0A` and `0x0B` before writing the
   bank selector at `0xFF`.
+- Use `model = "sc031gs"` with `camera.sensor` for a SmartSens VGA
+  monochrome source. The seven-bit SCCB address is `0x30`. Send register
+  addresses high byte first. Read the ID `0x0031` at `0x3107`–`0x3108`.
+  Write 1 to `0x0100` to start the stream and 0 to stop it. The four
+  high-byte-first pairs at `0x3208`, `0x320a`, `0x3210` and `0x3212` set
+  width, height, vertical start and horizontal start. The model takes
+  `(4, 4)` as the active image origin. The named DVP port carries one
+  full-range byte per pixel from the selected scene. The
+  [Espressif sensor library](https://github.com/espressif/esp32-camera/tree/823cf9d4056e47a926a095d9f7a3a250a9ee99cd/sensors)
+  documents the register assignments. Sync polarity and blanking timing
+  are approximations. The analogue readout window, strobe, exposure,
+  MIPI and start-up delay are unmodelled. Use `camera::Model::all()` or
+  `camera::Model::names()` to enumerate all models. The fixed-size
+  `Model::ALL` and `MODEL_NAMES` arrays retain the six original sensors
+  for compatibility.
 - Connect `rotary.encoder` outputs `a`, `b` and optionally `push` to pulled-up
   GPIO inputs. With a 1 kHz clock and `edge-ticks = 2`, each detent takes
   four transitions spaced 2 ms apart.

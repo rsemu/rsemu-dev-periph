@@ -7,22 +7,22 @@
 //! model says what its registers are: how many pages, which register selects
 //! one, where the chip ID is, what a soft reset is, and how format, window,
 //! orientation, polarity and blanking decode. One file per register map,
-//! because OmniVision's and GalaxyCore's differ in everything but intent.
+//! covering both banked and directly addressed registers.
 //!
 //! # Pins
 //!
 //! * `pwdn`, active high: the part is powered down, answers no address and
-//!   drives no frame. Its registers are kept (both vendors' datasheets
-//!   describe power-down as a standby that keeps the register file). Undrawn,
-//!   the part is powered.
+//!   drives no frame. The model retains the registers while in standby.
+//!   Undrawn, the part is powered.
 //! * `resetb`, active low: the register file is held at its defaults and the
 //!   part answers nothing. Undrawn, the part is out of reset.
 //! * `scl` and `sda` when the I²C is wired rather than named by `bus`.
 //!
 //! # The SCCB transaction
 //!
-//! The first byte written after the address sets the register pointer; each
-//! further byte written stores at the pointer and advances it; a read returns
+//! The first byte written after the address sets the register pointer.
+//! The SC031GS uses two address bytes, high byte first. Each further
+//! byte stores at the pointer and advances it. A read returns
 //! the register at the pointer and advances it. That covers SCCB's three-phase
 //! write and its two-phase write followed by a two-phase read, which is all a
 //! driver issues (OmniVision, *SCCB Functional Specification* 2.2, §3.2). A
@@ -138,6 +138,9 @@ impl fmt::Debug for Spec {
 impl Spec {
     /// The page register `reg` really lives in when `page` is selected.
     fn page_of(&self, selector: u8, reg: u8) -> usize {
+        if self.model == Model::Sc031gs {
+            return usize::from(selector);
+        }
         match self.shared_from {
             Some(from) if reg >= from => 0,
             _ => self
@@ -172,10 +175,10 @@ impl Spec {
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct State {
     regs: Regs,
-    /// The register pointer.
+    /// The register pointer. On the SC031GS, `regs.page` holds the high byte.
     ptr: u8,
-    /// The next written byte sets the pointer.
-    select: bool,
+    /// Remaining register address bytes before a write becomes data.
+    address_bytes: u8,
     pwdn: bool,
     resetb_low: bool,
     /// Moves on every register change, for the frame cache.
@@ -217,7 +220,7 @@ impl Core {
                 State {
                     regs: spec.power_on(chip_id),
                     ptr: 0,
-                    select: false,
+                    address_bytes: 0,
                     pwdn: false,
                     resetb_low: false,
                     generation: 0,
@@ -231,15 +234,22 @@ impl Core {
     fn reset_registers(&self, s: &mut State) {
         s.regs = self.spec.power_on(self.chip_id);
         s.ptr = 0;
-        s.select = false;
+        s.address_bytes = 0;
         s.generation = s.generation.wrapping_add(1);
+    }
+
+    fn advance(&self, s: &mut State) {
+        s.ptr = s.ptr.wrapping_add(1);
+        if s.ptr == 0 && self.spec.model == Model::Sc031gs {
+            s.regs.page = s.regs.page.wrapping_add(1);
+        }
     }
 
     fn write_register(&self, s: &mut State, value: u8) {
         let reg = s.ptr;
-        s.ptr = s.ptr.wrapping_add(1);
-        s.generation = s.generation.wrapping_add(1);
         let page = self.spec.page_of(s.regs.page, reg);
+        self.advance(s);
+        s.generation = s.generation.wrapping_add(1);
         if (self.spec.soft_reset)(page, reg, value) {
             self.reset_registers(s);
             return;
@@ -278,6 +288,7 @@ impl Core {
     }
 
     /// Register `reg` of page `page`, as a debugger sees it.
+    /// For an SC031GS use the upper address byte as the page.
     #[must_use]
     pub fn register(&self, page: usize, reg: u8) -> u8 {
         let s = self.state.lock();
@@ -342,17 +353,26 @@ impl I2cSlave for Core {
         if s.pwdn || s.resetb_low || address != Address::Seven(self.address) {
             return Ack::Nack;
         }
-        s.select = dir == Direction::Write;
+        s.address_bytes = match dir {
+            Direction::Read => 0,
+            Direction::Write if self.spec.model == Model::Sc031gs => 2,
+            Direction::Write => 1,
+        };
         Ack::Ack
     }
 
     fn write(&self, byte: u8) -> Ack {
         let mut s = self.state.lock();
-        if s.select {
-            s.select = false;
-            s.ptr = byte;
-        } else {
-            self.write_register(&mut s, byte);
+        match s.address_bytes {
+            2 => {
+                s.regs.page = byte;
+                s.address_bytes = 1;
+            }
+            1 => {
+                s.ptr = byte;
+                s.address_bytes = 0;
+            }
+            _ => self.write_register(&mut s, byte),
         }
         Ack::Ack
     }
@@ -364,11 +384,11 @@ impl I2cSlave for Core {
 
     fn read_ack(&self, _ack: Ack) {
         let mut s = self.state.lock();
-        s.ptr = s.ptr.wrapping_add(1);
+        self.advance(&mut s);
     }
 
     fn stop(&self) {
-        self.state.lock().select = false;
+        self.state.lock().address_bytes = 0;
     }
 
     fn peek(&self) -> u8 {
@@ -495,14 +515,14 @@ impl Sensor {
 pub static CLASS: DeviceClass = DeviceClass {
     name: CLASS_NAME,
     version: STATE_VERSION,
-    summary: "a DVP camera sensor on SCCB — OVM7690, OV7740, OV2640, GC0308, GC0328 or GC2145 \
+    summary: "a DVP camera sensor on SCCB — OVM7690, OV7740, OV2640, GC0308, GC0328, GC2145 or SC031GS \
               by `model` — showing a host-supplied picture",
     properties: &[
         PropertySpec {
             name: "model",
             kind: ValueKind::Str,
             required: true,
-            summary: "ovm7690, ov7740, ov2640, gc0308, gc0328 or gc2145",
+            summary: "ovm7690, ov7740, ov2640, gc0308, gc0328, gc2145 or sc031gs",
         },
         PropertySpec {
             name: "bus",
@@ -570,7 +590,9 @@ impl Device for Sensor {
         }
         w.write_u8(s.regs.page)?;
         w.write_u8(s.ptr)?;
-        w.write_bool(s.select)?;
+        // Existing models still write exactly the v1 bool byte (0/1).
+        // Only the new SC031GS can be waiting for two address bytes.
+        w.write_u8(s.address_bytes)?;
         w.write_bool(s.pwdn)?;
         w.write_bool(s.resetb_low)?;
         // The picture in front of the lens is machine state: a rewind must
@@ -606,7 +628,10 @@ impl Device for Sensor {
         }
         regs.page = r.read_u8()?;
         let ptr = r.read_u8()?;
-        let select = r.read_bool()?;
+        let address_bytes = r.read_u8()?;
+        if address_bytes > 1 && !(self.core.spec.model == Model::Sc031gs && address_bytes == 2) {
+            return Err(Error::State(String::from("invalid camera address phase")));
+        }
         let pwdn = r.read_bool()?;
         let resetb_low = r.read_bool()?;
         let image: SharedImage = if r.read_bool()? {
@@ -624,7 +649,7 @@ impl Device for Sensor {
             }
             s.regs = regs;
             s.ptr = ptr;
-            s.select = select;
+            s.address_bytes = address_bytes;
             s.pwdn = pwdn;
             s.resetb_low = resetb_low;
             s.generation = s.generation.wrapping_add(1);
@@ -722,7 +747,7 @@ pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
 pub fn schema() -> rsemu_core::machine::validate::ClassSchema {
     use rsemu_core::machine::validate::{ClassSchema, PortDir, PropSchema};
     ClassSchema::new(CLASS_NAME)
-        .prop(PropSchema::new("model", ValueKind::Str).values(&super::MODEL_NAMES))
+        .prop(PropSchema::new("model", ValueKind::Str).values(Model::names()))
         .prop(PropSchema::new("bus", ValueKind::Str))
         .prop(PropSchema::new("address", ValueKind::Uint).range(0, 0x7f))
         .prop(PropSchema::new("chip-id", ValueKind::Uint))

@@ -69,7 +69,11 @@ fn every_model_reports_its_chip_id() {
         "the system registers are in every page"
     );
 
-    for m in Model::ALL {
+    assert_eq!(Model::all()[..6], Model::ALL);
+    assert_eq!(Model::names()[..6], MODEL_NAMES);
+    assert_eq!(Model::names().len(), Model::all().len());
+    for (&m, &name) in Model::all().iter().zip(Model::names()) {
+        assert_eq!(name, m.name());
         assert_eq!(Model::parse(m.name()).unwrap(), m);
         assert!(m.address() < 0x80);
     }
@@ -511,7 +515,7 @@ fn save(s: &Sensor) -> Vec<u8> {
 
 #[test]
 fn a_snapshot_round_trips_with_the_picture() {
-    for model in MODEL_NAMES {
+    for &model in Model::names() {
         let s = sensor(model);
         write(&s, &[0xfe, 0x01]);
         write(&s, &[0x12, 0x04]);
@@ -634,4 +638,100 @@ fn ov2640_vsync_pulses_inside_blanking_and_tracks_addvs() {
     assert_eq!(timing(), t);
     let other = sensor("ov7740").core().output().1;
     assert_eq!(other.vsync_lines, other.v_blank);
+}
+
+#[test]
+fn sc031gs_probes_with_two_address_bytes_and_preserves_the_id() {
+    let s = sensor("sc031gs");
+    let t = s.slave();
+    let address = Address::Seven(0x30);
+    let read_two = |reg: u16| {
+        assert_eq!(t.address(address, Direction::Write), Ack::Ack);
+        for byte in reg.to_be_bytes() {
+            assert_eq!(t.write(byte), Ack::Ack);
+        }
+        assert_eq!(t.address(address, Direction::Read), Ack::Ack);
+        let hi = t.peek();
+        assert_eq!(t.read(), hi);
+        t.read_ack(Ack::Ack);
+        let lo = t.read();
+        t.read_ack(Ack::Nack);
+        t.stop();
+        u16::from_be_bytes([hi, lo])
+    };
+    assert_eq!(s.model().address(), 0x30);
+    assert_eq!(t.address(Address::Seven(0x31), Direction::Write), Ack::Nack);
+    assert_eq!(read_two(0x3107), 0x0031);
+    write(&s, &[0x31, 0x07, 0xaa, 0xbb]);
+    assert_eq!(read_two(0x3107), 0x0031);
+    write(&s, &[0x32, 0xff, 0x5a, 0xa5]);
+    assert_eq!(s.core().register(0x33, 0), 0xa5);
+    assert_eq!(read_two(0x32ff), 0x5aa5);
+    write(&s, &[1, 3, 1]);
+    assert_eq!(read_two(0x32ff), 0);
+    assert_eq!(read_two(0x3107), 0x0031);
+}
+
+#[test]
+fn sc031gs_gray_crop_orientation_and_standby() {
+    let s = sensor("sc031gs");
+    let core = s.core();
+    let mut scene = vec![0; 640 * 480];
+    let at = 7 * 640 + 13;
+    scene[at..at + 3].copy_from_slice(&[0, 15, 255]);
+    scene[at + 640..at + 643].copy_from_slice(&[33, 64, 129]);
+    core.scene()
+        .show(Some(Image::gray8(640, 480, scene).unwrap()));
+    assert!(core.frame().is_none());
+    // Output width and height, then vertical and horizontal origins.
+    // The upper six bits of each high byte are outside the field.
+    write(&s, &[0x32, 8, 0xfc, 3, 0xfc, 2]);
+    write(&s, &[0x32, 0x10, 0xfc, 11, 0xfc, 17]);
+    write(&s, &[1, 0, 1]);
+    let frame = core.frame().unwrap();
+    assert_eq!(
+        (frame.bus_bits, frame.line_samples, frame.jpeg),
+        (8, 3, false)
+    );
+    assert_eq!(frame.lines, [vec![0, 15, 255], vec![33, 64, 129]]);
+    write(&s, &[0x32, 0x21, 0x06]);
+    assert_eq!(core.frame().unwrap().lines[0], [255, 15, 0]);
+    write(&s, &[0x32, 0x21, 0x66]);
+    assert_eq!(core.frame().unwrap().lines[0], [129, 64, 33]);
+    write(&s, &[1, 0, 0]);
+    assert!(core.frame().is_none());
+    write(&s, &[1, 0, 1]);
+    assert_eq!(core.frame().unwrap().lines[1], [255, 15, 0]);
+    write(&s, &[1, 3, 1]);
+    let (output, _, streaming) = core.output();
+    assert_eq!((output.width, output.height, streaming), (640, 480, false));
+    assert!(core.frame().is_none());
+}
+
+#[test]
+fn sc031gs_snapshot_resumes_each_phase_of_a_register_address() {
+    for prefix in 0..=2 {
+        let s = sensor("sc031gs");
+        let t = s.slave();
+        let address = Address::Seven(0x30);
+        assert_eq!(t.address(address, Direction::Write), Ack::Ack);
+        let start = [0x01, 0x00, 0x01];
+        for &byte in &start[..prefix] {
+            t.write(byte);
+        }
+        let bytes = save(&s);
+        let reader = StateReader::new(&bytes).unwrap();
+        let chunk = reader
+            .load("cam", CLASS.name, CLASS.version, &Migrations::new())
+            .unwrap();
+        let restored = sensor("sc031gs");
+        restored.load(&mut chunk.reader()).unwrap();
+        let back = restored.slave();
+        for &byte in &start[prefix..] {
+            back.write(byte);
+        }
+        back.stop();
+        assert!(restored.core().output().2);
+        assert!(!s.core().output().2);
+    }
 }
