@@ -10,6 +10,12 @@ rsemu 0.0.29. For the history of this code before 0.1.0, see
 [rsemu's changelog](https://github.com/rsemu/rsemu/blob/master/CHANGELOG.md).
 
 ## [Unreleased]
+## [0.2.8](https://github.com/rsemu/rsemu-dev-periph/compare/v0.2.7...v0.2.8) - 2026-12-20
+
+### Added
+
+- *(camera)* encode scaled OV2640 scenes as baseline 4:2:2 JPEG
+- *(xpt2046)* emulate resistive touch over SPI and GPIO
 ## [0.2.7](https://github.com/rsemu/rsemu-dev-periph/compare/v0.2.6...v0.2.7) - 2026-12-20
 
 ### Added
