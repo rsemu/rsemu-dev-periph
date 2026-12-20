@@ -46,7 +46,10 @@ pub struct DvpTiming {
     pub v_blank: u32,
     /// `HREF`/`HSYNC` is high while a line's data is valid (low otherwise).
     pub hsync_high_valid: bool,
-    /// `VSYNC` is high during vertical blanking (low during the frame).
+    /// Line periods for which `VSYNC` is asserted at the start of
+    /// vertical blanking. The remaining blank lines have no valid HREF.
+    pub vsync_lines: u32,
+    /// `VSYNC` is high during its pulse (low during the frame).
     pub vsync_high_blank: bool,
     /// The data is stable on the rising `PCLK` edge (else the falling one).
     pub pclk_rising: bool,
@@ -63,11 +66,24 @@ impl DvpTiming {
         DvpTiming {
             h_blank,
             v_blank,
+            vsync_lines: v_blank,
             hsync_high_valid: true,
             vsync_high_blank: true,
             pclk_rising: true,
             embedded: false,
         }
+    }
+
+    /// A sync pulse within the vertical blank. This frame-level model
+    /// limits a programmed pulse to the available blanking interval.
+    #[must_use]
+    pub const fn with_vsync_lines(mut self, lines: u32) -> Self {
+        self.vsync_lines = if lines > self.v_blank {
+            self.v_blank
+        } else {
+            lines
+        };
+        self
     }
 
     /// The same with the sync polarities given.

@@ -616,3 +616,22 @@ fn identity_scale_is_a_byte_exact_copy() {
         assert_eq!(out[y * 20..][..20], grey[(y + 3) * 37 + 5..][..20]);
     }
 }
+
+#[test]
+fn ov2640_vsync_pulses_inside_blanking_and_tracks_addvs() {
+    let s = sensor("ov2640");
+    let timing = || s.core().output().1;
+    let t = timing();
+    assert_eq!((t.vsync_lines, t.v_blank), (4, 32));
+    assert!(t.vsync_high_blank);
+    write(&s, &[0x15, 2]);
+    write(&s, &[0x2d, 3]);
+    assert_eq!(timing().vsync_lines, 7);
+    assert!(!timing().vsync_high_blank);
+    write(&s, &[0x2e, 1]);
+    assert_eq!(timing().vsync_lines, t.v_blank);
+    write(&s, &[0x12, 0x80]);
+    assert_eq!(timing(), t);
+    let other = sensor("ov7740").core().output().1;
+    assert_eq!(other.vsync_lines, other.v_blank);
+}

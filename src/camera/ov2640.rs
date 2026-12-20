@@ -146,6 +146,9 @@ fn decode(regs: &Regs) -> Decoded {
     };
     let reg04 = regs.r(SENSOR, 0x04);
     let com10 = regs.r(SENSOR, 0x15);
+    // OV2640 datasheet v2.2 Table 13, ADDVSL / ADDVSH. The pulse
+    // occupies four lines plus the extension within vertical blanking.
+    let extra = u16::from_le_bytes([regs.r(SENSOR, 0x2d), regs.r(SENSOR, 0x2e)]);
     Decoded {
         render: Render::new(format, width, height)
             .with_jpeg_qs(regs.r(DSP, 0x44))
@@ -154,6 +157,7 @@ fn decode(regs: &Regs) -> Decoded {
         // `COM10[3]` negative HREF, `[1]` negative VSYNC, `[4]` data updated on
         // the rising edge — and so latched on the falling one.
         timing: DvpTiming::new(128, 32)
+            .with_vsync_lines(4 + u32::from(extra))
             .with_polarity(com10 & 0x08 == 0, com10 & 0x02 == 0)
             .with_pclk_rising(com10 & 0x10 == 0),
         streaming: !regs.bit(SENSOR, 0x09, 4),
