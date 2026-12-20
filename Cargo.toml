@@ -122,6 +122,10 @@ dev-camera = ["dep:rsemu-bus", "rsemu-bus/bus-i2c"]
 # beyond the I2C bus.
 dev-cst3xx = ["dep:rsemu-bus", "rsemu-bus/bus-i2c"]
 
+# Hynitron CST816S/T/D single-point touch on I2C at 0x15. Includes
+# active-low IRQ pulses, auto-sleep and named record/replay touch input.
+dev-cst816s = ["dep:rsemu-bus", "rsemu-bus/bus-i2c"]
+
 # A FocalTech FT6206/FT6236/FT6336-class capacitive touch controller on I2C
 # (src/dev/ft6x06.rs, `focaltech.ft6x06`): the working-mode register map at
 # address 0x38, two touch points with press-down/contact/lift-up event flags,

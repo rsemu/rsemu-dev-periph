@@ -10,7 +10,8 @@
 //!   takes display pixels and applies the panel's mounting transform itself;
 //! * a capacitive `goodix.gt911` ([`Gt911Sink`]), the same way through its own
 //!   kind of touch port;
-//! * a capacitive `hynitron.cst3xx` ([`Cst3xxSink`]), likewise.
+//! * capacitive `hynitron.cst3xx` ([`Cst3xxSink`]) and `hynitron.cst816s`
+//!   ([`Cst816sSink`]), likewise.
 //!
 //! Either way the pointer event was recorded on the frontend's own channel
 //! before it got here, so this is downstream of the seam and a replay comes
@@ -221,6 +222,43 @@ impl InputSink for Cst3xxSink {
     }
 }
 
+/// Delivers pointer events to the single contact on a CST816S/T/D panel.
+#[cfg(feature = "dev-cst816s")]
+#[derive(Debug)]
+pub struct Cst816sSink {
+    panel: alloc::sync::Arc<crate::cst816s::Panel>,
+}
+
+#[cfg(feature = "dev-cst816s")]
+impl Cst816sSink {
+    /// Drive `panel`.
+    #[must_use]
+    pub fn new(panel: alloc::sync::Arc<crate::cst816s::Panel>) -> Cst816sSink {
+        Cst816sSink { panel }
+    }
+
+    /// Drive the first CST816S touch port this build opened, if it has one.
+    #[must_use]
+    pub fn open(hosts: &rsemu_core::hosts::HostObjects) -> Option<Cst816sSink> {
+        use crate::cst816s::touch;
+        let name = touch::names(hosts).into_iter().next()?;
+        let panel = touch::get(hosts, &name).ok().flatten()?;
+        Some(Cst816sSink::new(panel))
+    }
+}
+
+#[cfg(feature = "dev-cst816s")]
+impl InputSink for Cst816sSink {
+    fn deliver(&self, event: InputEvent) {
+        let InputEvent::Pointer { x, y, buttons } = event else {
+            return;
+        };
+        let x = u16::try_from(x).unwrap_or(u16::MAX);
+        let y = u16::try_from(y).unwrap_or(u16::MAX);
+        self.panel.set(0, buttons & 1 != 0, x, y);
+    }
+}
+
 /// The [`InputHook`](rsemu_core::host::input::InputHook) for a BU21023 resistive touch screen: how a
 /// frontend finds this sink without naming the family.
 #[cfg(feature = "dev-bu21023")]
@@ -294,6 +332,26 @@ fn open_cst3xx_hook(
     hosts: &rsemu_core::hosts::HostObjects,
 ) -> Option<alloc::sync::Arc<dyn rsemu_core::host::input::InputSink>> {
     Cst3xxSink::open(hosts).map(|s| {
+        alloc::sync::Arc::new(s) as alloc::sync::Arc<dyn rsemu_core::host::input::InputSink>
+    })
+}
+
+/// The [`InputHook`](rsemu_core::host::input::InputHook) for a CST816S capacitive touch panel: how a
+/// frontend finds this sink without naming the family.
+#[cfg(feature = "dev-cst816s")]
+pub const CST816S_HOOK: rsemu_core::host::input::InputHook =
+    rsemu_core::host::input::InputHook::new(
+        "touch.cst816s",
+        rsemu_core::host::input::InputHook::TOUCH,
+        open_cst816s_hook,
+    );
+
+/// [`CST816S_HOOK`]'s `open`.
+#[cfg(feature = "dev-cst816s")]
+fn open_cst816s_hook(
+    hosts: &rsemu_core::hosts::HostObjects,
+) -> Option<alloc::sync::Arc<dyn rsemu_core::host::input::InputSink>> {
+    Cst816sSink::open(hosts).map(|s| {
         alloc::sync::Arc::new(s) as alloc::sync::Arc<dyn rsemu_core::host::input::InputSink>
     })
 }
