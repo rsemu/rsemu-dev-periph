@@ -45,6 +45,9 @@ pub mod cst3xx;
 #[cfg(feature = "dev-cst816s")]
 #[cfg_attr(docsrs, doc(cfg(feature = "dev-cst816s")))]
 pub mod cst816s;
+#[cfg(feature = "dev-xpt2046")]
+#[cfg_attr(docsrs, doc(cfg(feature = "dev-xpt2046")))]
+pub mod xpt2046;
 
 #[cfg(feature = "dev-ft6x06")]
 #[cfg_attr(docsrs, doc(cfg(feature = "dev-ft6x06")))]
@@ -115,7 +118,8 @@ pub mod i2c_bridge;
     feature = "dev-ft6x06",
     feature = "dev-gt911",
     feature = "dev-cst3xx",
-    feature = "dev-cst816s"
+    feature = "dev-cst816s",
+    feature = "dev-xpt2046"
 ))]
 pub mod touch;
 
@@ -182,6 +186,12 @@ pub fn register(c: &mut rsemu_core::machine::Catalog) -> rsemu_core::Result<()> 
             crate::cst816s::register,
             crate::cst816s::bind,
             [crate::cst816s::schema()],
+        )?;
+        #[cfg(feature = "dev-xpt2046")]
+        c.add_classes(
+            crate::xpt2046::register,
+            crate::xpt2046::bind,
+            [crate::xpt2046::schema()],
         )?;
         #[cfg(feature = "dev-thd89")]
         c.add_classes(
@@ -289,6 +299,8 @@ pub fn register(c: &mut rsemu_core::machine::Catalog) -> rsemu_core::Result<()> 
         c.add_input_hook(touch::CST3XX_HOOK);
         #[cfg(feature = "dev-cst816s")]
         c.add_input_hook(touch::CST816S_HOOK);
+        #[cfg(feature = "dev-xpt2046")]
+        c.add_input_hook(touch::XPT2046_HOOK);
         #[cfg(feature = "dev-keypad-matrix")]
         c.add_input_hook(keys::HOOK);
         Ok(())

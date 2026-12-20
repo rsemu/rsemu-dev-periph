@@ -130,6 +130,9 @@ dev-cst3xx = ["dep:rsemu-bus", "rsemu-bus/bus-i2c"]
 # active-low IRQ pulses, auto-sleep and named record/replay touch input.
 dev-cst816s = ["dep:rsemu-bus", "rsemu-bus/bus-i2c"]
 
+# XPT2046 resistive touch screen, on named SPI or GPIO-driven pins.
+dev-xpt2046 = ["dep:rsemu-bus", "rsemu-bus/bus-spi"]
+
 # A FocalTech FT6206/FT6236/FT6336-class capacitive touch controller on I2C
 # (src/dev/ft6x06.rs, `focaltech.ft6x06`): the working-mode register map at
 # address 0x38, two touch points with press-down/contact/lift-up event flags,

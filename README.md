@@ -57,6 +57,32 @@ on both dependencies and keep the component features you need.
 
 The rsemu dependencies declared by this crate are `rsemu-core`, `rsemu-bus`.
 
+### XPT2046 touch on an ESP32-2432S028R
+
+Enable `dev-xpt2046`. With an `esp32.gpio` object named `gpio`, the CYD
+pinout supports software SPI. These calibration values are examples.
+
+```text
+object tp "xpt.xpt2046" {
+  width = 320, height = 240, touch = "glass", pressure = 1501
+  x-min = 235, x-max = 3800, y-min = 3670, y-max = 225
+}
+wire gpio.out25 -> tp.sck
+wire gpio.out32 -> tp.mosi
+wire gpio.out33 -> tp.cs { pull = "up" }
+wire tp.miso -> gpio.in39
+wire tp.penirq -> gpio.in36
+```
+
+For a named SPI bus, set `bus = "spi2", cs = 0` and wire only `penirq`.
+A left-button press supplies display coordinates and the configured pressure.
+Embedders can use `xpt2046::touch::open(&hosts, "glass")?` and call
+`panel.set(x, y, pressure)` with a pressure from 0 (released) to 4095.
+The controller chooses Z1 and Z2 so `4095 + Z1 - Z2` recovers the input.
+Set `swap-xy = true` to exchange the axes before calibration. Reverse an
+endpoint pair to mirror that axis. The model assumes an ideal reference
+with instantaneous settling and no analog noise.
+
 ## Developing
 
 Clone [rsemu-dev](https://github.com/rsemu/rsemu-dev) and run these commands

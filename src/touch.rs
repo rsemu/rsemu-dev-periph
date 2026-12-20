@@ -1,21 +1,13 @@
-//! A touch screen driven by the host pointer: the left button is the finger.
+//! Touch screens driven by an absolute pointer.
 //!
-//! A frontend's absolute pointer maps straight onto a touch panel, so pressing
-//! the button is touching the screen there, dragging is a move, and letting go
-//! lifts the finger. These controllers take it:
+//! Pressing the left button touches the screen, dragging moves the contact
+//! and releasing the button lifts it. The XPT2046 uses its configured
+//! pointer pressure. The ROHM BU21023 scales pixels to its own range.
+//! The FT6x06, GT911, CST3xx and CST816S receive display coordinates
+//! through their named touch ports and apply their mounting transforms.
 //!
-//! * the navi's resistive `rohm.bu21023` ([`TouchSink`]), which scales pixels
-//!   to its own range;
-//! * a capacitive `focaltech.ft6x06` ([`PanelSink`]), whose named touch port
-//!   takes display pixels and applies the panel's mounting transform itself;
-//! * a capacitive `goodix.gt911` ([`Gt911Sink`]), the same way through its own
-//!   kind of touch port;
-//! * capacitive `hynitron.cst3xx` ([`Cst3xxSink`]) and `hynitron.cst816s`
-//!   ([`Cst816sSink`]), likewise.
-//!
-//! Either way the pointer event was recorded on the frontend's own channel
-//! before it got here, so this is downstream of the seam and a replay comes
-//! back through the same translation.
+//! Frontends record pointer events before delivery. Replay passes them
+//! through the same translation.
 
 #[cfg(feature = "dev-bu21023")]
 use alloc::sync::Arc;
@@ -354,6 +346,36 @@ fn open_cst816s_hook(
     Cst816sSink::open(hosts).map(|s| {
         alloc::sync::Arc::new(s) as alloc::sync::Arc<dyn rsemu_core::host::input::InputSink>
     })
+}
+
+/// The pointer drives the single contact at the configured pressure.
+#[cfg(feature = "dev-xpt2046")]
+pub const XPT2046_HOOK: rsemu_core::host::input::InputHook =
+    rsemu_core::host::input::InputHook::new(
+        "touch.xpt2046",
+        rsemu_core::host::input::InputHook::TOUCH,
+        |hosts| {
+            use crate::xpt2046::touch;
+            let name = touch::names(hosts).into_iter().next()?;
+            Some(touch::get(hosts, &name).ok()??)
+        },
+    );
+
+#[cfg(feature = "dev-xpt2046")]
+impl InputSink for crate::xpt2046::Panel {
+    fn deliver(&self, event: InputEvent) {
+        let InputEvent::Pointer { x, y, buttons } = event else {
+            return;
+        };
+        if buttons & 1 != 0 {
+            self.press(
+                u16::try_from(x).unwrap_or(u16::MAX),
+                u16::try_from(y).unwrap_or(u16::MAX),
+            );
+        } else {
+            self.release();
+        }
+    }
 }
 
 #[cfg(all(test, feature = "dev-cst3xx"))]
