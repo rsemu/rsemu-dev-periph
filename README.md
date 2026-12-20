@@ -39,7 +39,18 @@ fn main() -> rsemu_core::Result<()> {
 
 Component features include `camera-png`, `dev-adp5587`, `dev-ak77xx`,
 `dev-axp192`, `dev-bq2560x`, `dev-bu21023`, `dev-camera`, `dev-cst3xx`,
-`dev-ft6x06`, `dev-gm65`, `dev-gt911`, `dev-i2c-bridge`.
+`dev-ft6x06`, `dev-gm65`, `dev-gt911`, `dev-i2c-bridge` and `dev-rotary-encoder`.
+
+When wiring a board, these details affect what its firmware observes.
+
+- A `goodix.gt911` lift reports zero contacts after the last finger leaves.
+  The last coordinates remain readable until the next contact or reset.
+- A `camera.sensor` with `model = "ov2640"` starts in the sensor bank.
+  Firmware can read the product ID at `0x0A` and `0x0B` before writing the
+  bank selector at `0xFF`.
+- Connect `rotary.encoder` outputs `a`, `b` and optionally `push` to pulled-up
+  GPIO inputs. With a 1 kHz clock and `edge-ticks = 2`, each detent takes
+  four transitions spaced 2 ms apart.
 The only default feature is `std`. See [Cargo.toml](Cargo.toml) for the full
 feature list. For a `no_std` build with `alloc`, set `default-features = false`
 on both dependencies and keep the component features you need.
