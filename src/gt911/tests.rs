@@ -358,3 +358,29 @@ fn rstn_wakes_screen_off_but_drops_taps_during_reset() {
     d.advance_to(PERIOD);
     assert_eq!(read(&d, reg::STATUS, 3), [0x81, 0, 7]);
 }
+
+#[test]
+fn reset_survives_weak_machine_wiring() {
+    let d = dev();
+    let id = WireId(2);
+    let source = {
+        let pin = d.sink(RESET_PIN, &[id]).unwrap();
+        let wire = Wire::builder()
+            .source(id)
+            .sink_weak(Arc::downgrade(&pin.sink), pin.line)
+            .build_shared();
+        WireSource::new(wire, id)
+    };
+    source.set(Level::High);
+    d.panel().press(2, 3);
+    d.advance_to(PERIOD);
+    assert_eq!(d.panel().int_level(), Level::Low);
+    source.set(Level::Low);
+    assert_eq!(d.panel().int_level(), Level::High);
+    assert_eq!(
+        d.panel().address(Address::Seven(0x5d), Direction::Write),
+        Ack::Nack
+    );
+    source.set(Level::High);
+    assert_eq!(d.next_event_tick(), Some(2 * PERIOD));
+}

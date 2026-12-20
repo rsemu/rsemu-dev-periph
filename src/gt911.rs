@@ -897,6 +897,8 @@ pub mod touch {
 
 /// A GT911 touch controller.
 pub struct Gt911 {
+    // A realized wire keeps only a weak reference to its sink.
+    reset: Arc<ResetInput>,
     panel: Arc<Panel>,
     wires: Arc<SlaveWires>,
     bus: Option<Arc<I2cBus>>,
@@ -953,7 +955,16 @@ impl Gt911 {
             .map(|name| buses::attach(props, name))
             .transpose()?;
         let wires = Arc::new(SlaveWires::new(Arc::clone(&panel) as Arc<dyn I2cSlave>));
-        Ok(Gt911 { panel, wires, bus })
+        let reset = Arc::new(ResetInput {
+            panel: Arc::clone(&panel),
+            wires: Arc::clone(&wires),
+        });
+        Ok(Gt911 {
+            panel,
+            wires,
+            bus,
+            reset,
+        })
     }
 
     /// The panel this device reads: the host end of the seam.
@@ -1163,10 +1174,7 @@ impl Device for Gt911 {
     fn sink(&self, port: &str, sources: &[WireId]) -> Option<SinkPin> {
         match port {
             RESET_PIN => Some(SinkPin {
-                sink: Arc::new(ResetInput {
-                    panel: Arc::clone(&self.panel),
-                    wires: Arc::clone(&self.wires),
-                }),
+                sink: self.reset.clone(),
                 line: 0,
             }),
             line::SCL_NAME => Some(SinkPin {
