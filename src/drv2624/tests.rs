@@ -78,26 +78,25 @@ fn safe7_setup_and_individual_ram_writes() {
         ),
         [0x13]
     );
-    assert_eq!(read(&d, 0x27, 3), [0x10, 0x11, 0x0c]);
-    for (reg, value) in [
-        (8, 0x88),
-        (0x1f, 0x1b),
-        (0x20, 0x96),
-        (0x23, 0x36),
-        (0x27, 0x10),
-        (0x28, 0x11),
-        (0x29, 0x0c),
-    ] {
+    assert_eq!(d.register(0x28), 0x11);
+    // Safe 7 firmware 2.13.1, including the RAM prefix in rsemu/rsemu#249.
+    for (reg, value) in [(8, 0x88), (0x1f, 0x1b), (0x20, 0x96), (0x23, 0x36)] {
         write(&d, reg, &[value]);
-        assert_eq!(read(&d, reg, 1), [value]);
+        assert_eq!(d.register(reg), value);
     }
+    assert_eq!(read(&d, 0x27, 1), [0x10]);
+    write(&d, 0x27, &[0x10]);
+    write(&d, 0x28, &[0x11]);
+    assert_eq!(read(&d, 0x29, 1), [0x0c]);
+    write(&d, 0x29, &[0x0c]);
     write(&d, 0xfd, &[0]);
     write(&d, 0xfe, &[0]);
-    let payload = [1, 4, 0x12, 0x2d, 3, 0x3f, 2, 0x37];
+    let payload = [0, 0, 4, 0x12, 0x2d, 3, 0x3f, 2, 0x37];
     for byte in payload {
         write(&d, 0xff, &[byte]);
     }
-    assert_eq!(read(&d, 0xfd, 2), [0, 8]);
+    assert_eq!(read(&d, 0xfd, 2), [0, 9]);
+    assert_eq!(read(&d, 0x27, 3), [0x10, 0x11, 0x0c]);
     write(&d, 0xfd, &[0, 0]);
     assert_eq!(read(&d, 0xff, payload.len()), payload);
     write(&d, 0xfd, &[3, 0xff, 0x55, 0xaa]);
@@ -144,6 +143,27 @@ fn sequence_completes_in_virtual_time_and_status_clears_only_on_read() {
     assert_eq!(read_on(&d, 1), [DONE]);
     assert_eq!(irq.level(), Level::High);
     assert_eq!(read(&d, 1, 1), [0]);
+}
+
+#[test]
+fn completion_while_a_status_byte_is_on_the_wire_survives_the_ack() {
+    let d = dev();
+    let irq = pin(&d, INT_PIN);
+    let bus = I2cBus::new();
+    bus.attach(d.slave()).unwrap();
+    start(&d);
+    d.advance_to(59_999);
+    assert_eq!(bus.start(ADDR, Direction::Write), Ack::Ack);
+    assert_eq!(bus.write(1), Ack::Ack);
+    assert_eq!(bus.start(ADDR, Direction::Read), Ack::Ack);
+    assert_eq!(bus.read_byte(), 0);
+    d.advance_to(60_000);
+    assert_eq!(irq.level(), Level::Low);
+    bus.read_ack(Ack::Nack);
+    bus.stop();
+    assert_eq!(irq.level(), Level::Low);
+    assert_eq!(read(&d, 1, 1), [DONE]);
+    assert_eq!(irq.level(), Level::High);
 }
 
 #[test]

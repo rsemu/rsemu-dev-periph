@@ -280,16 +280,24 @@ impl I2cSlave for Target {
 
     fn read(&self) -> u8 {
         self.sync();
-        self.peek()
+        // STATUS clears on read (SLOS893D §7.3.16.3). Sample and clear it
+        // together so the ninth clock cannot erase a completion that arrived
+        // while this byte was on the wire.
+        let status = {
+            let mut s = self.state.lock();
+            if usize::from(s.ptr) != STATUS {
+                return s.value(s.ptr);
+            }
+            ::core::mem::take(&mut s.regs[STATUS])
+        };
+        if status != 0 {
+            self.drive();
+        }
+        status
     }
 
     fn read_ack(&self, _ack: Ack) {
-        self.update(|s| {
-            if usize::from(s.ptr) == STATUS {
-                s.regs[STATUS] = 0;
-            }
-            s.step();
-        });
+        self.state.lock().step();
     }
 
     fn stop(&self) {
