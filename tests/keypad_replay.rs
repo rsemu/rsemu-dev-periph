@@ -83,13 +83,13 @@ const QUIET: &[u8] = b"";
 const SLICE: GlobalTime = GlobalTime::from_nanos(1_000_000);
 
 /// Build the board against a host-object table the caller keeps.
-fn build(hosts: &Arc<HostObjects>) -> Machine {
+fn build(hosts: &Arc<HostObjects>, source: &str) -> Machine {
     let catalog = common::catalog();
     let mut options = BuildOptions::new()
         .with_classes(catalog.classes().clone())
         .with_bindings(catalog.bindings().clone());
     options.realize.hosts = Arc::clone(hosts);
-    match rsemu_core::machine::build("keypad.machine", BOARD, catalog.registry(), &options) {
+    match rsemu_core::machine::build("keypad.machine", source, catalog.registry(), &options) {
         Ok(m) => m,
         Err(e) => panic!("the keypad board does not realize: {e}"),
     }
@@ -106,7 +106,7 @@ fn board(recorder: &Arc<Recorder>) -> Machine {
     recorder
         .register(keys::channel(DEFAULT_KEYPAD_PORT), keys::sink(&keypad))
         .expect("a fresh recorder takes channels");
-    let mut machine = build(&hosts);
+    let mut machine = build(&hosts, BOARD);
     machine
         .set_recorder(Arc::clone(recorder))
         .expect("the board runs deterministically");
@@ -158,6 +158,55 @@ fn drive(
 
 fn script() -> Vec<&'static [u8]> {
     vec![QUIET, QUIET, PRESS_SIX, QUIET, SWAP, QUIET]
+}
+
+#[test]
+fn a_held_supply_contact_beats_a_low_output_across_reset_and_restore() {
+    // The two inverters hold the pin low. The contact and the output share
+    // a single net, as a GPIO pin and its input buffer do on a board.
+    const BUTTON: &str = r#"
+machine "button" {
+  object hi   "wire.not" {}
+  object pin  "wire.not" {}
+  object pad  "keypad.matrix" { rows = 1, cols = 1, common = "vcc", layout = "button" }
+  object read "wire.level-to-edge" { edge = "both" }
+  wire hi.out -> pin.in
+  wire pin.out -> pad.col0 { pull = "none" }
+  wire pad.col0 -> read.in
+}
+"#;
+    let make = || {
+        let hosts = Arc::new(HostObjects::new());
+        let mut m = build(&hosts, BUTTON);
+        m.reset(ResetKind::Cold);
+        let keys = keys::open(&hosts, DEFAULT_KEYPAD_PORT).unwrap();
+        let wire = m
+            .nets()
+            .iter()
+            .find(|net| net.wire().mode().is_resolved())
+            .unwrap();
+        let pin = Arc::clone(wire.wire());
+        (m, keys, pin)
+    };
+    let (mut original, buttons, pin) = make();
+    assert_eq!(pin.resolve_net(), Level::Low);
+    let before = pin.contention();
+    assert!(buttons.press("button", true));
+    assert_eq!(pin.resolve_net(), Level::High);
+    assert_eq!(pin.contention(), before);
+    original.reset(ResetKind::Cold);
+    assert_eq!(pin.resolve_net(), Level::High);
+    let bytes = original.save().unwrap();
+
+    let (mut restored, buttons, pin) = make();
+    restored.load(&bytes).unwrap();
+    assert_eq!(pin.resolve_net(), Level::High);
+    assert_eq!(
+        restored.state_hash().unwrap(),
+        original.state_hash().unwrap()
+    );
+    assert!(buttons.press("button", false));
+    assert_eq!(pin.resolve_net(), Level::Low);
 }
 
 #[test]

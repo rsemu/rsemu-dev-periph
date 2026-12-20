@@ -24,13 +24,32 @@
 //! A switch has no output stage. It does not drive high, it does not drive low:
 //! it *connects two conductors*, and what the net then sits at is decided by
 //! whatever else is on it — the MCU's push-pull row driver, the board's
-//! pull-up, the `PUPDR` bits inside the pad. So this device only ever presents
+//! pull-up, the `PUPDR` bits inside the pad. A scanned matrix presents
 //! [`Drive::Low`] or [`Drive::HiZ`], never [`Drive::High`], and it expects its
 //! nets to carry a [`Pull`](rsemu_core::wire::Pull): write
 //! `wire keypad.col0 -> gpioc.in0 { pull = "up" }` and the whole net is
 //! resolved rather than per-sink. A keypad on a per-sink net still runs, but
 //! "nobody is driving" is not a state such a net can represent, so an idle
 //! column reads low and every scan finds every key held.
+//!
+//! # Buttons with a supply common
+//!
+//! For independent buttons that close directly to a rail, set `common` to
+//! `"vcc"` or `"gnd"`. In a 1×N bank the row is internal and the columns
+//! connect to the pads. In an N×1 bank the column is internal and the rows
+//! connect to the pads. A single button uses `col0`. For example, a button
+//! from PA0 to the supply on a board with an STM32 GPIO port can use
+//!
+//! ```text
+//! object button "keypad.matrix" { rows = 1, cols = 1, common = "vcc" }
+//! wire gpioa.p0    -> button.col0 { pull = "none" }
+//! wire button.col0 -> gpioa.in0
+//! ```
+//!
+//! The two wires share a resolved net. Closing the contact presents the
+//! rail at [supply strength](WireSource::mark_supply), so the pad reads
+//! the rail even against a push-pull output. Opening it releases the net
+//! and leaves the output latch untouched. Omit `common` for a scanned matrix.
 //!
 //! # Which way it conducts
 //!
@@ -118,6 +137,7 @@ use alloc::vec::Vec;
 
 use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
 use rsemu_core::error::{Error, Result};
+use rsemu_core::machine::builtin::Rail;
 use rsemu_core::machine::validate::port_index;
 use rsemu_core::props::{Props, ValueKind};
 use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
@@ -126,6 +146,8 @@ use rsemu_core::wire::{Drive, Level, WireId, WireSink, WireSource};
 
 /// The class name a machine description writes.
 const CLASS_NAME: &str = "keypad.matrix";
+
+const COMMON_VALUES: &[&str] = &["none", "vcc", "gnd"];
 
 /// The snapshot chunk version. Bump with the encoding, never on its own.
 const STATE_VERSION: u32 = 1;
@@ -192,6 +214,8 @@ struct State {
     cols: usize,
     /// Whether each key carries a series diode.
     diodes: bool,
+    /// A bank of independent switches with one side tied to this rail.
+    common: Option<Rail>,
     /// How many extra transitions a make or a break produces.
     bounce: u32,
     /// The interval between them, in ticks of this device's clock domain.
@@ -241,6 +265,7 @@ impl fmt::Debug for State {
             .field("rows", &self.rows)
             .field("cols", &self.cols)
             .field("diodes", &self.diodes)
+            .field("common", &self.common)
             .field("pressed", &self.pressed)
             .field("contacts", &self.contacts)
             .field("bounces", &self.bounces)
@@ -259,6 +284,7 @@ impl State {
             rows: 0,
             cols: 0,
             diodes: false,
+            common: None,
             bounce: 0,
             bounce_ticks: 0,
             names: Vec::new(),
@@ -278,6 +304,16 @@ impl State {
         self.rows + self.cols
     }
 
+    /// The exposed lines of a bank with a common, in key order. For a
+    /// single button the row is the common and the pin is `col0`.
+    fn button_lines(&self) -> ::core::ops::Range<usize> {
+        if self.rows == 1 {
+            self.rows..self.lines()
+        } else {
+            0..self.rows
+        }
+    }
+
     /// How many keys there are.
     fn key_count(&self) -> usize {
         self.rows * self.cols
@@ -290,6 +326,7 @@ struct Geometry {
     rows: usize,
     cols: usize,
     diodes: bool,
+    common: Option<Rail>,
     bounce: u32,
     bounce_ticks: u64,
     names: Vec<String>,
@@ -365,6 +402,7 @@ impl Keys {
             let same = s.rows == geom.rows
                 && s.cols == geom.cols
                 && s.diodes == geom.diodes
+                && s.common == geom.common
                 && s.bounce == geom.bounce
                 && s.bounce_ticks == geom.bounce_ticks
                 && s.names == geom.names;
@@ -383,6 +421,7 @@ impl Keys {
         s.rows = geom.rows;
         s.cols = geom.cols;
         s.diodes = geom.diodes;
+        s.common = geom.common;
         s.bounce = geom.bounce;
         s.bounce_ticks = geom.bounce_ticks;
         s.names = geom.names.clone();
@@ -560,10 +599,12 @@ impl Keys {
     /// The line a port name refers to, or `None` for a name that is not a pin.
     fn line_of(&self, port: &str) -> Option<usize> {
         let s = self.state.lock();
-        if let Some(i) = port_index(port, ROW_PORT, s.rows as u32) {
-            return Some(Keys::row_line(i as usize));
-        }
-        port_index(port, COL_PORT, s.cols as u32).map(|i| Keys::col_line(s.rows, i as usize))
+        let line = if let Some(i) = port_index(port, ROW_PORT, s.rows as u32) {
+            Keys::row_line(i as usize)
+        } else {
+            Keys::col_line(s.rows, port_index(port, COL_PORT, s.cols as u32)? as usize)
+        };
+        (s.common.is_none() || s.button_lines().contains(&line)).then_some(line)
     }
 
     /// Note that a `wire` statement reached this conductor.
@@ -602,7 +643,7 @@ impl Keys {
     fn sense(&self, line: usize, level: Level) {
         let moved = {
             let mut s = self.state.lock();
-            if line >= s.lines() {
+            if s.common.is_some() || line >= s.lines() {
                 return;
             }
             // Reading the net here is not an outward *call*: `drive_state` and
@@ -693,6 +734,9 @@ impl Keys {
         // runs. Ask the net directly for every line this device is no longer
         // driving; with nothing of ours on it, its level is the outside's.
         let mut s = self.state.lock();
+        if s.common.is_some() {
+            return;
+        }
         for line in 0..s.lines() {
             if !s.driving[line].is_hiz() {
                 continue;
@@ -753,15 +797,23 @@ impl Keys {
 /// Deterministic by construction (`CLAUDE.md`): a fixed sweep over row-major
 /// indices and a union-find over a fixed node numbering, with no map anywhere.
 ///
-/// Two rules are shared by both halves:
-///
-/// * The device never presents [`Drive::High`]. It is switches.
-/// * The device never drives a conductor it can already see held low. The net
-///   ends up at the same level either way, and not driving keeps the line
-///   observable — see [`Keys::sense`].
+/// A scanned matrix only sinks current, and leaves a conductor it can
+/// already see held low alone. The net ends up at the same level either
+/// way, and releasing the line keeps it observable (see [`Keys::sense`]).
 fn desired_drives(s: &State) -> Vec<Drive> {
     let (rows, cols) = (s.rows, s.cols);
     let mut want = vec![Drive::HiZ; rows + cols];
+
+    // A direct rail connection depends only on the contact. Keep driving
+    // even if the pad already reads that level when the contact closes.
+    if let Some(rail) = s.common {
+        for (line, &closed) in s.button_lines().zip(&s.contacts) {
+            if closed && s.sources[line].is_some() {
+                want[line] = rail.drive();
+            }
+        }
+        return want;
+    }
 
     // A conductor is "held low" only if something is actually attached to it.
     let held_low = |line: usize| s.wired[line] && s.sensed[line].is_low();
@@ -1028,6 +1080,7 @@ impl Keypad {
     /// # Errors
     ///
     /// [`Error::Property`] for a geometry outside [`MAX_ROWS`] × [`MAX_COLS`],
+    /// a `common` without a single row or column of bare switches,
     /// a `layout` whose length does not match, a duplicate or empty key name,
     /// or `bounce` without a `bounce-time`; [`Error::Config`] if the host
     /// keypad port is already a different keypad.
@@ -1036,11 +1089,18 @@ impl Keypad {
         let rows = r.require_range::<u64>("rows", 1..=MAX_ROWS)? as usize;
         let cols = r.require_range::<u64>("cols", 1..=MAX_COLS)? as usize;
         let diodes = r.or("diodes", false)?;
+        let common = Rail::from_name(r.or_enum("common", "none", COMMON_VALUES)?);
         let layout = r.or_str("layout", "")?.to_string();
         let bounce = r.or_range::<u64>("bounce", 0, 0..=64)? as u32;
         let bounce_ticks = r.or("bounce-time", 0u64)?;
         let port = r.or_str("keys", DEFAULT_KEYPAD_PORT)?.to_string();
         r.finish()?;
+
+        if common.is_some() && (diodes || (rows != 1 && cols != 1)) {
+            return Err(Error::Property(
+                "`common` needs one row or one column of switches without diodes".to_string(),
+            ));
+        }
 
         if bounce > 0 && bounce_ticks == 0 {
             return Err(Error::Property(
@@ -1056,6 +1116,7 @@ impl Keypad {
             rows,
             cols,
             diodes,
+            common,
             bounce,
             bounce_ticks,
             names,
@@ -1203,8 +1264,18 @@ impl Device for Keypad {
     }
 
     fn connect(&self, port: &str, source: WireSource) -> Result<()> {
+        let common = self.keys.state.lock().common;
         let Some(line) = self.keys.line_of(port) else {
             let (rows, cols) = (self.keys.rows(), self.keys.cols());
+            if let Some(rail) = common {
+                let pins = if rows == 1 { COL_PORT } else { ROW_PORT };
+                return Err(Error::Config {
+                    at: String::from(port),
+                    message: format!(
+                        "the common is tied to `{rail}` internally. Wire the `{pins}` pins"
+                    ),
+                });
+            }
             return Err(Error::Config {
                 at: String::from(port),
                 message: format!(
@@ -1215,6 +1286,12 @@ impl Device for Keypad {
                 ),
             });
         };
+        if common.is_some() && !source.mark_supply() {
+            return Err(Error::Config {
+                at: String::from(port),
+                message: "a supply contact needs a resolved net. Use `pull = \"none\"` or a pull resistor".to_string(),
+            });
+        }
         self.keys.attach(line, source);
         Ok(())
     }
@@ -1273,6 +1350,12 @@ static KEYPAD_PROPERTIES: &[PropertySpec] = &[
         kind: ValueKind::Bool,
         required: false,
         summary: "a series diode in each key, so no ghost keys (default false)",
+    },
+    PropertySpec {
+        name: "common",
+        kind: ValueKind::Str,
+        required: false,
+        summary: "internal rail for a single row or column of switches (vcc, gnd or default none)",
     },
     PropertySpec {
         name: "layout",
@@ -1343,6 +1426,7 @@ pub fn schema() -> rsemu_core::machine::validate::ClassSchema {
         .prop(PropSchema::new("rows", ValueKind::Uint).range(1, MAX_ROWS))
         .prop(PropSchema::new("cols", ValueKind::Uint).range(1, MAX_COLS))
         .prop(PropSchema::new("diodes", ValueKind::Bool))
+        .prop(PropSchema::new("common", ValueKind::Str).values(COMMON_VALUES))
         .prop(PropSchema::new("layout", ValueKind::Str))
         .prop(PropSchema::new("keys", ValueKind::Str))
         .prop(PropSchema::new("bounce", ValueKind::Uint).range(0, 64))

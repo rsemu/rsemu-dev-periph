@@ -26,6 +26,12 @@ impl Board {
     fn with_props(props: Props) -> Board {
         let keypad = Keypad::new(&props).expect("a well-formed keypad");
         let (rows, cols) = (keypad.keys.rows(), keypad.keys.cols());
+        let internal = keypad
+            .keys
+            .state
+            .lock()
+            .common
+            .map(|_| if rows == 1 { 0 } else { rows });
         let ids = WireIdAllocator::new();
         let mut outside = Vec::new();
         let mut nets = Vec::new();
@@ -39,6 +45,14 @@ impl Board {
             // line, on a net with the board's pull-up. Exactly what a
             // `wire … { pull = "up" }` statement builds.
             let (mine, theirs) = (ids.alloc(), ids.alloc());
+            if Some(line) == internal {
+                assert!(keypad.sink(&port, &[theirs]).is_none());
+                // Keep the same row/column indexing with a disconnected pin.
+                let wire = Wire::builder().sources(&[theirs]).build_shared();
+                outside.push(WireSource::new(Arc::clone(&wire), theirs));
+                nets.push(wire);
+                continue;
+            }
             let sink = keypad
                 .sink(&port, &[mine, theirs])
                 .expect("every conductor is an input");
@@ -115,6 +129,90 @@ fn hash(bytes: &[u8]) -> u64 {
         h = h.wrapping_mul(0x100_0000_01b3);
     }
     h
+}
+
+#[test]
+fn a_supply_common_drives_only_closed_contacts_against_push_pull_outputs() {
+    for (common, pad, closed) in [
+        ("vcc", Level::Low, Level::High),
+        ("gnd", Level::High, Level::Low),
+    ] {
+        let b = Board::with_props(
+            Props::new()
+                .with("rows", 1u64)
+                .with("cols", 2u64)
+                .with("common", common),
+        );
+        b.drive_col(0, Drive::strong(pad));
+        b.drive_col(1, Drive::strong(pad));
+        b.press(0, 0, true);
+        assert_eq!((b.col(0), b.col(1)), (closed, pad));
+        assert_eq!(b.outside[1].drive_state(), Drive::strong(pad));
+        b.press(0, 1, true);
+        assert_eq!((b.col(0), b.col(1)), (closed, closed));
+        b.press(0, 0, false);
+        assert_eq!((b.col(0), b.col(1)), (pad, closed));
+        b.press(0, 1, false);
+        assert_eq!((b.col(0), b.col(1)), (pad, pad));
+        assert!(b.nets.iter().all(|wire| wire.contention() == 0));
+        assert_eq!(b.keypad.keys.unsettled(), 0);
+    }
+}
+
+#[test]
+fn a_column_common_stays_connected_when_the_pad_changes_while_held() {
+    let b = Board::with_props(
+        Props::new()
+            .with("rows", 2u64)
+            .with("cols", 1u64)
+            .with("common", "vcc"),
+    );
+    b.drive_row(0, Drive::Low);
+    b.drive_row(1, Drive::High);
+    b.press(1, 0, true);
+    b.drive_row(1, Drive::Low);
+    assert_eq!((b.row(0), b.row(1)), (Level::Low, Level::High));
+    b.press(1, 0, false);
+    assert_eq!(b.row(1), Level::Low);
+    assert_eq!(b.nets[1].contention(), 0);
+}
+
+#[test]
+fn a_supply_common_needs_bare_switches_and_a_resolved_pad_net() {
+    let props = || Props::new().with("rows", 1u64).with("cols", 2u64);
+    for invalid in [
+        props().with("common", "vcc").with("diodes", true),
+        props().with("common", "typo"),
+        Props::new()
+            .with("rows", 2u64)
+            .with("cols", 2u64)
+            .with("common", "gnd"),
+    ] {
+        assert!(Keypad::new(&invalid).is_err());
+    }
+    let b = Keypad::new(&props().with("common", "gnd")).unwrap();
+    let id = WireId::new(1);
+    let unresolved = Wire::builder().sources(&[id]).build_shared();
+    assert!(b.connect("col0", WireSource::new(unresolved, id)).is_err());
+    let resolved = Wire::builder()
+        .sources(&[id])
+        .resolved(Pull::Up)
+        .build_shared();
+    assert!(b.connect("row0", WireSource::new(resolved, id)).is_err());
+}
+
+#[test]
+fn one_host_keypad_cannot_have_two_different_supply_rails() {
+    let hosts = Arc::new(rsemu_core::hosts::HostObjects::new());
+    let props = |rail: &str| {
+        Props::new()
+            .with("rows", 1u64)
+            .with("cols", 1u64)
+            .with("common", rail)
+            .with_hosts(Arc::clone(&hosts))
+    };
+    let _pad = Keypad::new(&props("vcc")).unwrap();
+    assert!(Keypad::new(&props("gnd")).is_err());
 }
 
 #[test]
@@ -453,6 +551,7 @@ fn a_recorded_movement_is_two_bytes_and_lands_on_the_matrix() {
         rows: 4,
         cols: 3,
         diodes: false,
+        common: None,
         bounce: 0,
         bounce_ticks: 0,
         names: Vec::new(),
