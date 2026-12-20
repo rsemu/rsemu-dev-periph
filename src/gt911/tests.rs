@@ -121,6 +121,7 @@ fn a_tap_reports_a_point_then_none_once_the_host_clears_the_status() {
     write(&d, reg::STATUS, &[0]);
     d.advance_to(3 * PERIOD);
     assert_eq!(read(&d, reg::STATUS, 3), [0x81, 0, 150]);
+    let last = read(&d, 0x814f, 8);
 
     d.panel().release();
     write(&d, reg::STATUS, &[0]);
@@ -133,7 +134,11 @@ fn a_tap_reports_a_point_then_none_once_the_host_clears_the_status() {
     write(&d, reg::STATUS, &[0]);
     d.advance_to(20 * PERIOD);
     assert_eq!(read(&d, reg::STATUS, 1), [0]);
+    // Krux reads the last position independently of the point count (#304).
+    assert_eq!(read(&d, 0x814f, 8), last);
     assert_eq!(d.next_event_tick(), None, "idle");
+    d.reset(ResetKind::Cold);
+    assert_eq!(read(&d, 0x814f, 8), [0; 8]);
 }
 
 #[test]
@@ -146,6 +151,14 @@ fn two_fingers_are_two_points_in_track_id_order() {
     assert_eq!(block[0], 0x82);
     assert_eq!((block[1], block[2]), (1, 10));
     assert_eq!((block[9], block[10]), (3, 30));
+
+    write(&d, reg::STATUS, &[0]);
+    d.panel().set(3, false, 30, 40);
+    d.panel().set(1, true, 11, 22);
+    d.advance_to(2 * PERIOD);
+    let one = read(&d, reg::STATUS, 17);
+    assert_eq!(&one[..4], &[0x81, 1, 11, 0]);
+    assert_eq!(&one[9..], &block[9..]);
 }
 
 #[test]

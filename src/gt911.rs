@@ -54,7 +54,9 @@
 //! (`0x814E` bit 7 = 0) writes a report: the points that are down, in track-id
 //! order, each with its track id (the host's finger number), X, Y and the
 //! `size` property, and `0x814E` = `0x80 | n`. A lift is a report with one
-//! point fewer — a single tap reads `0x81` and then `0x80`. A scan whose
+//! point fewer — a single tap reads `0x81` and then `0x80`. Only the first
+//! n records are valid (§3.3). Later records retain their last positions,
+//! as Krux expects when it samples a lift (rsemu/rsemu#304). A scan whose
 //! buffer the host has **not** cleared writes nothing and only moves `INT`
 //! again (§5, step 4: "GT911 will output one INT pulse again instead of
 //! update coordinates"), so a host that never clears the status sees one
@@ -410,7 +412,6 @@ impl State {
             let max = self.max_points();
             let size = self.cfg.size.to_le_bytes();
             let mut n = 0;
-            self.coord[1..].fill(0);
             for id in 0..POINTS {
                 let c = &mut self.contacts[id];
                 let now = c.down || c.latched;
