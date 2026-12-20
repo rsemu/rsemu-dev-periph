@@ -210,6 +210,10 @@ dev-i2c-regfile = ["dep:rsemu-bus", "rsemu-bus/bus-i2c"]
 # dependencies.
 dev-keypad-matrix = []
 
+# A mechanical quadrature dial and push switch (`rotary.encoder`). Each
+# recorded detent closes and releases the two contacts in virtual time.
+dev-rotary-encoder = []
+
 # A Nordic nPM1300 power-management IC on I2C (src/dev/npm1300.rs,
 # `nordic.npm1300`): the 16-bit-addressed register file with the MAIN event
 # and interrupt-enable sets and clears and the interrupt on a GPIO output

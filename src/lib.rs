@@ -86,6 +86,10 @@ pub mod camera;
 #[cfg_attr(docsrs, doc(cfg(feature = "dev-keypad-matrix")))]
 pub mod keypad;
 
+#[cfg(feature = "dev-rotary-encoder")]
+#[cfg_attr(docsrs, doc(cfg(feature = "dev-rotary-encoder")))]
+pub mod rotary;
+
 #[cfg(feature = "dev-gm65")]
 #[cfg_attr(docsrs, doc(cfg(feature = "dev-gm65")))]
 pub mod gm65;
@@ -247,6 +251,12 @@ pub fn register(c: &mut rsemu_core::machine::Catalog) -> rsemu_core::Result<()> 
             crate::keypad::register,
             crate::keypad::bind,
             [crate::keypad::schema()],
+        )?;
+        #[cfg(feature = "dev-rotary-encoder")]
+        c.add_classes(
+            crate::rotary::register,
+            crate::rotary::bind,
+            [crate::rotary::schema()],
         )?;
         #[cfg(feature = "dev-bu21023")]
         c.add_input_hook(touch::TOUCH_HOOK);
