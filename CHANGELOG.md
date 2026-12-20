@@ -10,6 +10,11 @@ rsemu 0.0.29. For the history of this code before 0.1.0, see
 [rsemu's changelog](https://github.com/rsemu/rsemu/blob/master/CHANGELOG.md).
 
 ## [Unreleased]
+## [0.2.6](https://github.com/rsemu/rsemu-dev-periph/compare/v0.2.5...v0.2.6) - 2026-12-20
+
+### Added
+
+- *(cst816s)* report single touches, pulse IRQ and sleep between taps
 ## [0.2.5](https://github.com/rsemu/rsemu-dev-periph/compare/v0.2.4...v0.2.5) - 2026-12-20
 
 ### Added
