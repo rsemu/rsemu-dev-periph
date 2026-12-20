@@ -275,27 +275,162 @@ fn render_converts_scales_and_orients() {
 }
 
 #[test]
-fn jpeg_is_passed_through_never_made() {
+fn jpeg_passes_through_host_bytes_and_preserves_line_timing() {
     let jpeg = Image::jpeg(4, 4, (0u8..20).collect());
     let lines = render(Some(&jpeg), &Render::new(PixelFormat::Jpeg, 4, 4));
     assert_eq!(lines.len(), 3, "chunks of 2 x width bytes");
     assert_eq!(flatten(&lines), (0u8..20).collect::<Vec<_>>());
-    let not_jpeg = Image::gray8(1, 1, vec![0]).unwrap();
-    assert!(render(Some(&not_jpeg), &Render::new(PixelFormat::Jpeg, 4, 4)).is_empty());
+    assert!(render(None, &Render::new(PixelFormat::Jpeg, 4, 4)).is_empty());
 
     // The OV2640 in JPEG mode.
     let s = sensor("ov2640");
     write(&s, &[0xff, 0x00]);
     write(&s, &[0x05, 0x00]);
     write(&s, &[0xda, 0x10]);
+    write(&s, &[0x44, 0x3f]);
     s.core().scene().show(Some(jpeg));
     let frame = s.core().frame().unwrap();
     assert!(frame.jpeg);
+    assert_eq!(flatten(&frame.lines), (0u8..20).collect::<Vec<_>>());
     assert_eq!(
         frame.line_samples,
         352 * 2,
         "the line period stays the window's"
     );
+}
+
+/// Return a segment's body, stopping at the first scan.
+fn jpeg_segment(bytes: &[u8], marker: u8) -> &[u8] {
+    assert_eq!(&bytes[..2], &[0xff, 0xd8]);
+    let mut at = 2;
+    loop {
+        assert_eq!(bytes[at], 0xff);
+        let end = at + 2 + usize::from(u16::from_be_bytes([bytes[at + 2], bytes[at + 3]]));
+        if bytes[at + 1] == marker {
+            return &bytes[at + 4..end];
+        }
+        assert_ne!(bytes[at + 1], 0xda, "missing JPEG segment {marker:#x}");
+        at = end;
+    }
+}
+
+#[test]
+fn ov2640_encodes_grey_modules_as_422_and_qs_changes_the_stream() {
+    // A QR-like field of binary modules. The sensor scales each to 5×5.
+    let mut bits = 9u32;
+    let pixels = (0..64 * 48)
+        .map(|i| {
+            bits = bits.wrapping_mul(1664525).wrapping_add(1013904223);
+            let inside = (12..52).contains(&(i % 64)) && (4..44).contains(&(i / 64));
+            if inside && bits >> 31 != 0 { 0 } else { 255 }
+        })
+        .collect();
+    let s = sensor("ov2640");
+    s.core()
+        .scene()
+        .show(Some(Image::gray8(64, 48, pixels).unwrap()));
+    for reg in [[0xff, 0], [0x05, 0], [0x5a, 80], [0x5b, 60], [0xda, 0x10]] {
+        write(&s, &reg);
+    }
+    assert_eq!(read(&s, 0x44), 12);
+    let frame = s.core().frame().unwrap();
+    assert!(frame.jpeg);
+    assert_eq!(frame.line_samples, 640);
+    assert!(Arc::ptr_eq(&frame, &s.core().frame().unwrap()));
+    let bytes = flatten(&frame.lines);
+    assert!(bytes.len() <= 15_534, "capture size {}", bytes.len());
+    assert_eq!(frame.lines.len(), bytes.len().div_ceil(640));
+    assert_eq!(
+        jpeg_segment(&bytes, 0xc0),
+        &[8, 0, 240, 1, 64, 3, 1, 0x21, 0, 2, 0x11, 1, 3, 0x11, 1,]
+    );
+    let dqt = jpeg_segment(&bytes, 0xdb);
+    assert_eq!(&dqt[..7], &[0, 16, 11, 12, 14, 12, 10]);
+    assert_eq!(&dqt[65..70], &[1, 17, 18, 18, 24]);
+    assert_eq!(jpeg_segment(&bytes, 0xc4).len(), 416);
+    assert_eq!(
+        jpeg_segment(&bytes, 0xda),
+        &[3, 1, 0, 2, 0x11, 3, 0x11, 0, 63, 0]
+    );
+    assert!(bytes.ends_with(&[0xff, 0xd9]));
+    // FNV-1a over a frame checked independently with djpeg. Pin every
+    // encoded bit across hosts, including padding and stuffed zeroes.
+    let digest = bytes.iter().fold(0x811c_9dc5u32, |h, b| {
+        (h ^ u32::from(*b)).wrapping_mul(0x0100_0193)
+    });
+    assert_eq!(digest, 0xa7a0_69c7);
+
+    write(&s, &[0x44, 32]);
+    let coarse = s.core().frame().unwrap();
+    let smaller = flatten(&coarse.lines);
+    assert_eq!(&jpeg_segment(&smaller, 0xdb)[..3], &[0, 43, 29]);
+    assert!(smaller.len() < bytes.len());
+    let snapshot = save(&s);
+    let reader = StateReader::new(&snapshot).unwrap();
+    let chunk = reader
+        .load("cam", CLASS.name, CLASS.version, &Migrations::new())
+        .unwrap();
+    let restored = sensor("ov2640");
+    restored.load(&mut chunk.reader()).unwrap();
+    assert_eq!(restored.core().frame().unwrap(), coarse);
+    write(&s, &[0x44, 12]);
+    assert_eq!(s.core().frame().unwrap(), frame);
+}
+
+#[test]
+fn jpeg_uses_the_same_crop_orientation_and_pattern_as_raw_output() {
+    // Take the middle two columns of four, then mirror and flip.
+    let (black, red, blue, green, white) = (
+        [0, 0, 0],
+        [255, 0, 0],
+        [0, 0, 255],
+        [0, 255, 0],
+        [255, 255, 255],
+    );
+    let source = Image::rgb888(
+        4,
+        2,
+        [black, red, blue, black, black, green, white, black].concat(),
+    )
+    .unwrap();
+    let turned = Image::rgb888(2, 2, [white, green, blue, red].concat()).unwrap();
+    // Neither side is a whole number of MCUs.
+    let r = Render::new(PixelFormat::Jpeg, 35, 19);
+    let cropped = r.with_crop(Crop::centred(4, 2, 2, 2)).oriented(true, true);
+    let lines = render(Some(&source), &cropped);
+    assert_eq!(lines, render(Some(&turned), &r));
+    assert_ne!(lines, render(Some(&source), &r));
+    assert_eq!(
+        &jpeg_segment(&flatten(&lines), 0xc0)[..5],
+        &[8, 0, 19, 0, 35]
+    );
+
+    let bars = Image::rgb888(
+        8,
+        1,
+        COLOUR_BARS
+            .into_iter()
+            .flat_map(|(r, g, b)| [r, g, b])
+            .collect(),
+    )
+    .unwrap();
+    let r = Render::new(PixelFormat::Jpeg, 64, 8);
+    assert_eq!(
+        render(None, &r.with_test_pattern(true)),
+        render(Some(&bars), &r)
+    );
+}
+
+#[test]
+fn jpeg_extends_a_single_neutral_pixel_to_one_mcu() {
+    // Studio-swing Y = 128. All four blocks have zero coefficients.
+    let image = Image::gray8(1, 1, vec![130]).unwrap();
+    let r = Render::new(PixelFormat::Jpeg, 1, 1);
+    let bytes = flatten(&render(Some(&image), &r));
+    // Two luma DC/EOB pairs (00 1010), two chroma pairs (00 00),
+    // four one bits for padding, and the EOI marker.
+    assert!(bytes.ends_with(&[0x28, 0xa0, 0x0f, 0xff, 0xd9]));
+    assert_eq!(jpeg_segment(&bytes, 0xc0)[..5], [8, 0, 1, 0, 1]);
 }
 
 #[test]

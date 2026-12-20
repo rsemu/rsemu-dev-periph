@@ -35,7 +35,7 @@
 //!   grain; the receiver schedules the frame on its own clock, which is the
 //!   pixel clock (`st.dcmi`'s module documentation has the timeline).
 //!
-//! # What the sensor converts, and what it never does
+//! # Scene conversion
 //!
 //! The host hands over RGB888, 8-bit grey, or a JPEG byte stream
 //! ([`Image`]). The scene is stretched over the part's whole pixel array;
@@ -47,14 +47,15 @@
 //! drop and double scene columns, and a dense QR code whose modules land
 //! 2.75 pixels wide comes out as an irregular mix of 2- and 3-pixel modules
 //! no decoder reads. The arithmetic is integer fixed point throughout. The
-//! sensor then applies mirror and flip, and emits YUV 4:2:2 in any of its four byte orders, RGB565, Y8, or 8/10-bit
-//! Bayer RAW, using ITU-R BT.601's integer studio-swing equations for the
+//! sensor then applies mirror and flip, and emits YUV 4:2:2 in any of its
+//! four byte orders, RGB565, Y8, or 8/10-bit Bayer RAW, using ITU-R
+//! BT.601's integer studio-swing equations for the
 //! luma and chroma (Recommendation BT.601-7, §2.5.1, the 8-bit coefficients
-//! rounded as written there). **A JPEG is passed through, never encoded**: a
-//! sensor in JPEG mode (the OV2640's `IMAGE_MODE.JPEG`) outputs the host's
-//! bytes when the scene is a JPEG and an empty frame when it is not, and a
-//! sensor in a raw or YUV mode facing a JPEG scene sees mid-grey, because
-//! nothing here decodes one either.
+//! rounded as written there). The OV2640's `IMAGE_MODE.JPEG` encodes
+//! these same 4:2:2 samples as baseline JPEG, with an integer DCT and the
+//! DSP's `QS` register setting the quantisation. A host JPEG passes through
+//! byte for byte. A sensor in raw or YUV mode sees a JPEG scene as mid-grey
+//! because there is no decoder here.
 //!
 //! [`Image::from_png`] (feature `camera-png`) loads a still PNG through the
 //! permitted `oxideav-png`, so a test or a front end can put a QR code
@@ -84,6 +85,7 @@ pub mod dvp;
 pub mod scene;
 pub mod sensor;
 
+mod jpeg;
 mod scale;
 
 mod gc0308;
@@ -238,7 +240,7 @@ pub enum PixelFormat {
     Raw8(Bayer),
     /// 10-bit Bayer RAW, a 10-bit sample a pixel on a 10-bit bus.
     Raw10(Bayer),
-    /// A JPEG byte stream: the host's, passed through.
+    /// A baseline 4:2:2 JPEG, or the host's JPEG passed through.
     Jpeg,
 }
 
@@ -495,6 +497,17 @@ pub fn chroma_r(r: u8, g: u8, b: u8) -> u8 {
     (128 + ((112 * r - 94 * g - 18 * b + 128) >> 8)).clamp(0, 255) as u8
 }
 
+/// Two lumas and one shared pair of rounded chromas, for YUV and JPEG.
+fn yuv_pair(a: (u8, u8, u8), b: (u8, u8, u8)) -> [u8; 4] {
+    let avg = |x: u8, y: u8| (u16::from(x) + u16::from(y)).div_ceil(2) as u8;
+    [
+        luma(a.0, a.1, a.2),
+        avg(chroma_b(a.0, a.1, a.2), chroma_b(b.0, b.1, b.2)),
+        luma(b.0, b.1, b.2),
+        avg(chroma_r(a.0, a.1, a.2), chroma_r(b.0, b.1, b.2)),
+    ]
+}
+
 /// The eight bars of the colour-bar test pattern, left to right: white,
 /// yellow, cyan, green, magenta, red, blue, black — the conventional order of
 /// a 100 % bar chart. What a part's own pattern looks like in detail is not
@@ -590,6 +603,9 @@ pub struct Render {
     pub test_pattern: bool,
     /// The scaler's input window, or `None` for the whole scene.
     pub crop: Option<Crop>,
+    /// JPEG quantisation scale, as in the OV2640 DSP's `QS` register.
+    /// Larger scales give coarser quantisation. Ignored for host JPEGs.
+    pub jpeg_qs: u8,
 }
 
 impl Render {
@@ -604,6 +620,7 @@ impl Render {
             flip: false,
             test_pattern: false,
             crop: None,
+            jpeg_qs: ov2640::DEFAULT_QS,
         }
     }
 
@@ -626,6 +643,14 @@ impl Render {
     #[must_use]
     pub fn with_crop(mut self, crop: Crop) -> Render {
         self.crop = Some(crop);
+        self
+    }
+
+    /// Use the low six bits of `qs` for JPEG encoding. The reset value
+    /// is 12. This model scales the T.81 Annex K tables by `max(QS, 1)/12`.
+    #[must_use]
+    pub fn with_jpeg_qs(mut self, qs: u8) -> Render {
+        self.jpeg_qs = qs;
         self
     }
 }
@@ -663,29 +688,28 @@ fn scale_scene(image: Option<&Image>, r: &Render, w: u32, h: u32) -> Scaled {
     }
 }
 
-/// Render `image` (or black, with none) as the active lines a sensor drives:
-/// one `Vec` of bus samples per line.
+/// Render `image` as the active lines a sensor drives, one `Vec` of bus
+/// samples per line. Non-JPEG formats default to black without a scene.
 ///
 /// The scene is stretched over the pixel array, and the scaler's input
 /// window ([`Render::crop`], the whole array without one) is scaled to the
 /// output size by area averaging — each output pixel the mean of the scene
 /// over its footprint, in integer fixed point — then mirrored and flipped,
-/// then converted. A JPEG format passes the host's JPEG through in
-/// lines of `2 × width` bytes (the last one short), and an empty frame when
-/// the scene is not a JPEG: nothing here encodes one.
+/// then converted. JPEG mode encodes the scaled scene or test pattern and
+/// passes through a host JPEG unchanged. It sends `2 × width` bytes per
+/// line (the last may be short), or no bytes without a scene or pattern.
+/// As for [`Image`], encoding requires each side to fit [`MAX_SIDE`].
 #[must_use]
 pub fn render(image: Option<&Image>, r: &Render) -> Vec<Vec<u16>> {
-    if r.format == PixelFormat::Jpeg {
-        let Some(bytes) = image.and_then(Image::jpeg_bytes) else {
-            return Vec::new();
-        };
-        let chunk = (2 * r.width.max(1)) as usize;
-        return bytes
-            .chunks(chunk)
-            .map(|c| c.iter().map(|&b| u16::from(b)).collect())
-            .collect();
-    }
     let (w, h) = (r.width.max(1), r.height.max(1));
+    if r.format == PixelFormat::Jpeg {
+        if let Some(bytes) = image.and_then(Image::jpeg_bytes) {
+            return jpeg_lines(bytes, w);
+        }
+        if (image.is_none() && !r.test_pattern) || w > MAX_SIDE || h > MAX_SIDE {
+            return Vec::new();
+        }
+    }
     let scaled = if r.test_pattern {
         Scaled::Flat(0)
     } else {
@@ -704,6 +728,9 @@ pub fn render(image: Option<&Image>, r: &Render) -> Vec<Vec<u16>> {
             Scaled::Rgb(d) => (d[3 * i], d[3 * i + 1], d[3 * i + 2]),
         }
     };
+    if r.format == PixelFormat::Jpeg {
+        return jpeg_lines(&jpeg::encode(w as u16, h as u16, r.jpeg_qs, pixel), w);
+    }
     let mut lines = Vec::with_capacity(h as usize);
     for y in 0..h {
         let mut line = Vec::with_capacity((w * r.format.samples_per_pixel()) as usize);
@@ -713,11 +740,7 @@ pub fn render(image: Option<&Image>, r: &Render) -> Vec<Vec<u16>> {
                 while x < w {
                     let p0 = pixel(x, y);
                     let p1 = if x + 1 < w { pixel(x + 1, y) } else { p0 };
-                    let y0 = luma(p0.0, p0.1, p0.2);
-                    let y1 = luma(p1.0, p1.1, p1.2);
-                    let avg = |a: u8, b: u8| (u16::from(a) + u16::from(b)).div_ceil(2) as u8;
-                    let cb = avg(chroma_b(p0.0, p0.1, p0.2), chroma_b(p1.0, p1.1, p1.2));
-                    let cr = avg(chroma_r(p0.0, p0.1, p0.2), chroma_r(p1.0, p1.1, p1.2));
+                    let [y0, cb, y1, cr] = yuv_pair(p0, p1);
                     let four = match order {
                         YuvOrder::Yuyv => [y0, cb, y1, cr],
                         YuvOrder::Yvyu => [y0, cr, y1, cb],
@@ -772,6 +795,13 @@ pub fn render(image: Option<&Image>, r: &Render) -> Vec<Vec<u16>> {
         lines.push(line);
     }
     lines
+}
+
+fn jpeg_lines(bytes: &[u8], width: u32) -> Vec<Vec<u16>> {
+    bytes
+        .chunks((width as usize).saturating_mul(2))
+        .map(|c| c.iter().copied().map(u16::from).collect())
+        .collect()
 }
 
 /// The low eight bits of every sample of `lines`, concatenated: what an 8-bit

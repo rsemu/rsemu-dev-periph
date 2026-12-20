@@ -1,5 +1,5 @@
 //! OmniVision OV2640: 1600×1200, a DSP bank and a sensor bank, and a JPEG
-//! engine whose output here is the host's own JPEG, passed through.
+//! engine that encodes the scaled scene or passes through a host JPEG.
 //!
 //! # Source
 //!
@@ -7,7 +7,7 @@
 //! Implementation Guide / datasheet*, version 1.6 (2006): the SCCB address
 //! (write `0x60`, read `0x61`, §"Register Set"), the two banks selected by
 //! `0xFF` (`RA_DLMT`), Table 12 (bank 0, the DSP: `R_BYPASS` 0x05, `ZMOW`/
-//! `ZMOH`/`ZMHH` 0x5A–0x5C, `IMAGE_MODE` 0xDA, `RESET` 0xE0) and Table 13
+//! `ZMOH`/`ZMHH` 0x5A–0x5C, `QS` 0x44, `IMAGE_MODE` 0xDA, `RESET` 0xE0) and Table 13
 //! (bank 1, the sensor: `REG04` 0x04, `COM2` 0x09, `PIDH`/`PIDL` 0x0A/0x0B,
 //! `COM7` 0x12, `COM10` 0x15, `MIDH`/`MIDL` 0x1C/0x1D). Defaults are that
 //! table's. `PIDL` reads `0x41` in the datasheet; a later silicon revision is
@@ -32,6 +32,7 @@ use super::{Bayer, Model, PixelFormat, Render, YuvOrder};
 
 const DSP: usize = 0;
 const SENSOR: usize = 1;
+pub(super) const DEFAULT_QS: u8 = 0x0c;
 
 /// Table 12 (`RA_DLMT`, bank select clarified in v1.8). Bit 0 selects
 /// the sensor bank at reset. Keep all eight bits for SCCB readback.
@@ -61,7 +62,7 @@ fn defaults(page: usize, r: &mut [u8; 256]) {
     let set: &[(u8, u8)] = if page == DSP {
         &[
             (0x05, 0x01),
-            (0x44, 0x0c),
+            (0x44, DEFAULT_QS),
             (0x51, 0x40),
             (0x52, 0xf0),
             (0x55, 0x08),
@@ -147,6 +148,7 @@ fn decode(regs: &Regs) -> Decoded {
     let com10 = regs.r(SENSOR, 0x15);
     Decoded {
         render: Render::new(format, width, height)
+            .with_jpeg_qs(regs.r(DSP, 0x44))
             .oriented(reg04 & 0x80 != 0, reg04 & 0x40 != 0)
             .with_test_pattern(regs.bit(SENSOR, 0x12, 1)),
         // `COM10[3]` negative HREF, `[1]` negative VSYNC, `[4]` data updated on
